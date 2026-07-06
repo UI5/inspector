@@ -4,6 +4,7 @@
     const utils = require('../modules/utils/utils.js');
     const ContextMenu = require('../modules/background/ContextMenu.js');
     const pageAction = require('../modules/background/pageAction.js');
+    const attachOpenAIHandler = require('../modules/background/openaiHandler.js');
 
     const contextMenu = new ContextMenu({
         title: 'Inspect UI5 element',
@@ -577,6 +578,8 @@
                         break;
                 }
             });
+        } else if (port.name === 'openai-api') {
+            attachOpenAIHandler(port);
         }
     });
 
