@@ -598,7 +598,7 @@
     });
 
     // AI Chat component
-    var aiChat = new AIChat('ai-chat', {
+    var aiChatOptions = {
         getAppInfo: function () {
             var currentFrameId = framesSelect.getSelectedId();
             return frameData[currentFrameId] ? frameData[currentFrameId].applicationInformation : null;
@@ -622,6 +622,17 @@
                 frameId: currentFrameId
             });
         }
+    };
+
+    var aiChat;
+    chrome.storage.local.get(['ai_provider_name', 'ai_provider_config'], function (stored) {
+        /* jshint camelcase:false */
+        var name = stored && typeof stored.ai_provider_name === 'string' ? stored.ai_provider_name : 'gemini-nano';
+        var perProvider = stored && stored.ai_provider_config && typeof stored.ai_provider_config === 'object' ? stored.ai_provider_config : {};
+        var config = perProvider[name] && typeof perProvider[name] === 'object' ? perProvider[name] : {};
+        aiChatOptions.providerName = name;
+        aiChatOptions.providerConfig = config;
+        aiChat = new AIChat('ai-chat', aiChatOptions);
     });
 
     // Wire up panel-level event listeners. Grouped into a single function so the
@@ -630,7 +641,9 @@
         // Tear down the AI session when the panel page is unloaded so the background
         // service worker disconnects the prompt-api port and destroys the model session.
         window.addEventListener('beforeunload', function () {
-            aiChat.destroy();
+            if (aiChat) {
+                aiChat.destroy();
+            }
         });
 
         // Clear any element highlight on the inspected page as soon as the cursor
@@ -723,7 +736,10 @@
                 controlTree.setData(_getMergedControlTree(frameId));
 
                 // Set URL for AI Chat history
-                aiChat.setUrl(frameData[frameId].url);
+                if (aiChat) {
+                    aiChat.setUrl(frameData[frameId].url);
+                }
+                appInfo.setData(message.applicationInformation);
                 oElementsRegistryMasterView.setData(message.elementRegistry);
             }
 
@@ -844,20 +860,22 @@
 
                 var ownMeta = (message.controlProperties.own && message.controlProperties.own.meta) || {};
 
-                aiChat.updateContext({
-                    control: {
-                        type: controlType,
-                        id: controlId,
-                        isWebComponent: ownMeta.isWebComponent === true,
-                        tag: ownMeta.tag,
-                        version: resolvedVersion,
-                        properties: message.controlProperties,
-                        bindings: message.controlBindings,
-                        aggregations: message.controlAggregations,
-                        events: message.controlEvents
-                    },
-                    appInfo: frameData[frameId].applicationInformation
-                });
+                if (aiChat) {
+                    aiChat.updateContext({
+                        control: {
+                            type: controlType,
+                            id: controlId,
+                            isWebComponent: ownMeta.isWebComponent === true,
+                            tag: ownMeta.tag,
+                            version: resolvedVersion,
+                            properties: message.controlProperties,
+                            bindings: message.controlBindings,
+                            aggregations: message.controlAggregations,
+                            events: message.controlEvents
+                        },
+                        appInfo: frameData[frameId].applicationInformation
+                    });
+                }
             };
 
             if (own && own.meta && own.meta.isWebComponent) {
