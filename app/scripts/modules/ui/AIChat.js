@@ -120,13 +120,10 @@ AIChat.prototype.init = function () {
     });
     this._attachEventListeners();
     this._attachControllerListeners();
-    this._checkModelAvailability();
+    this._controller.initialize();
 };
 
-/**
- * The messages container is created here but its contents are owned by {@link AssistantTranscript}.
- * @private
- */
+/** Renders the shell HTML. The messages container's contents are owned by {@link AssistantTranscript}. */
 AIChat.prototype._render = function () {
     this._container.innerHTML = `
         <div class="ai-chat-wrapper" role="region" aria-label="AI Chat">
@@ -284,10 +281,7 @@ AIChat.prototype._attachControllerListeners = function () {
         this._transcript.reset(turns || []);
         if (turns && turns.length > 0) {
             this._hasMessages = true;
-            const clearButton = document.getElementById('ai-clear-history-button');
-            if (clearButton) {
-                clearButton.style.display = 'inline-block';
-            }
+            this._setClearHistoryVisible(true);
         }
     });
 
@@ -304,7 +298,7 @@ AIChat.prototype._attachControllerListeners = function () {
         }
         this._isStreaming = false;
         this._hasMessages = true;
-        this._updateMemoryIndicator();
+        this._updateTokenCounter();
     });
 
     this._controller.on('stream-failed', (err) => {
@@ -317,11 +311,8 @@ AIChat.prototype._attachControllerListeners = function () {
         this._transcript.clear();
         this._hasShownUsageWarning = false;
         this._hasMessages = false;
-        const clearButton = document.getElementById('ai-clear-history-button');
-        if (clearButton) {
-            clearButton.style.display = 'none';
-        }
-        this._updateMemoryIndicator();
+        this._setClearHistoryVisible(false);
+        this._updateTokenCounter();
     });
 
     this._controller.on('inspection-context-cleared', () => {
@@ -329,13 +320,7 @@ AIChat.prototype._attachControllerListeners = function () {
     });
 };
 
-/**
- * Canonical capability state config. The banner CSS class is `status-<key>` for every key.
- * `skip: true` means no banner update. `showClearButton: true` makes the clear-history button
- * visible. `disableInput: true` disables the send input and button while the state is active.
- * Unknown statuses route to `unavailable`.
- * @private
- */
+/** Capability status → view flags. Banner class is `status-<key>`. Unknown statuses route to `unavailable`. */
 AIChat._CAPABILITY_CONFIG = {
     'unsupported':      { disableInput: true },
     'unavailable':      { disableInput: true },
@@ -373,9 +358,9 @@ AIChat.prototype._onCapabilityStateChanged = function (state) {
 
     if (config.showClearButton) {
         // `ready` is gated on `_hasMessages` so a post-clear reseed does not re-reveal the button.
-        const clearButton = document.getElementById('ai-clear-history-button');
-        if (clearButton && (status !== 'ready' || this._hasMessages)) {
-            clearButton.style.display = 'inline-block';
+        // `session-failed` still forces it visible — clearing is the recovery path.
+        if (status !== 'ready' || this._hasMessages) {
+            this._setClearHistoryVisible(true);
         }
     }
 };
@@ -404,8 +389,11 @@ AIChat.prototype._applyInputDisabledState = function (disabled) {
 };
 
 /** @private */
-AIChat.prototype._checkModelAvailability = function () {
-    this._controller.initialize();
+AIChat.prototype._setClearHistoryVisible = function (visible) {
+    const clearButton = document.getElementById('ai-clear-history-button');
+    if (clearButton) {
+        clearButton.style.display = visible ? 'inline-block' : 'none';
+    }
 };
 
 /**
@@ -447,10 +435,7 @@ AIChat.prototype._handleSendMessage = function () {
 
     this._transcript.appendUserTurn(userMessage);
     this._hasMessages = true;
-    const clearButton = document.getElementById('ai-clear-history-button');
-    if (clearButton) {
-        clearButton.style.display = 'inline-block';
-    }
+    this._setClearHistoryVisible(true);
 
     this._isStreaming = true;
     this._streamingHandle = this._transcript.beginAssistantTurn();
@@ -564,30 +549,28 @@ AIChat.prototype._renderCapabilityBanner = function (status, state) {
     }
 };
 
-AIChat.prototype._updateMemoryIndicator = function () {
-    if (!this._memoryIndicator) {
+AIChat.prototype._updateTokenCounter = function () {
+    const counter = document.getElementById('ai-token-counter');
+    if (!counter) {
         return;
     }
 
     const capabilities = this._controller.getProviderCapabilities();
     if (!capabilities.hasUsageInfo || !this._hasMessages) {
-        this._memoryIndicator.update({ hasMessages: false });
-        this._reenableInput();
+        counter.textContent = '';
+        this._resetTokenCounterClasses(counter);
+        counter.hidden = true;
         return;
     }
 
     this._controller.getUsageInfo().then((usageInfo) => {
-        if (!this._memoryIndicator) {
+        if (!counter) {
             return;
         }
         if (usageInfo) {
-            this._memoryIndicator.update({
-                hasMessages: true,
-                inputUsage: usageInfo.inputUsage,
-                inputQuota: usageInfo.inputQuota,
-                percentUsed: usageInfo.percentUsed
-            });
-            this._checkTokenUsageWarning(usageInfo.percentUsed);
+            counter.textContent = 'Tokens: ' + usageInfo.inputUsage + '/' + usageInfo.inputQuota + ' (' + usageInfo.percentUsed + '%)';
+            this._resetTokenCounterClasses(counter);
+            counter.hidden = false;
 
             if (usageInfo.percentUsed >= 100) {
                 const input = document.getElementById('ai-input');
@@ -624,6 +607,11 @@ AIChat.prototype._reenableInput = function () {
     }
 };
 
+/** @private */
+AIChat.prototype._resetTokenCounterClasses = function (counter) {
+    counter.classList.remove('warning', 'warning-critical', 'quota-exhausted');
+};
+
 /**
  * @private
  * @param {number} percentUsed
@@ -644,11 +632,7 @@ AIChat.prototype._clearContext = function () {
     this._controller.updateInspectionContext(null);
 };
 
-/**
- * Hide the Context pill in response to `inspection-context-cleared`. The show path
- * (`updateContext`) writes the pill directly — the controller does not re-emit its data.
- * @private
- */
+/** Hide the Context pill on `inspection-context-cleared`. Show path is `updateContext`, not a controller re-emit. */
 AIChat.prototype._hideContextPill = function () {
     const contextInfo = document.getElementById('ai-context-info');
     if (contextInfo) {
@@ -682,12 +666,7 @@ AIChat.prototype.setUrl = function (url) {
     this._controller.setUrl(url);
 };
 
-/**
- * Show a transient error in the inline slot above the input. Replaces any current message.
- * Auto-clears on the next input activity.
- * @private
- * @param {string} message
- */
+/** Show a transient error in the inline slot; auto-clears on next input activity. */
 AIChat.prototype._showError = function (message) {
     const slot = document.getElementById('ai-error-slot');
     if (!slot) {
@@ -697,10 +676,6 @@ AIChat.prototype._showError = function (message) {
     slot.hidden = false;
 };
 
-/**
- * Empty and hide the inline error slot.
- * @private
- */
 AIChat.prototype._clearError = function () {
     const slot = document.getElementById('ai-error-slot');
     if (!slot) {
