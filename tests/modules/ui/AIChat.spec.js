@@ -427,78 +427,64 @@ describe('AIChat', function () {
             banner.querySelector('.status-text').textContent.should.equal('something happened');
         });
 
-        it('should apply a CSS class derived directly from the canonical ready Assistant Capability State, with no view-private status name translation', function () {
+        it('should apply a status-<X> CSS class derived directly from the canonical Assistant Capability State and surface the controller\'s message verbatim, so the view\'s class vocabulary and copy match the controller with no view-private translation', function () {
+            // `downloading` is excluded here: its message goes through a percent-format branch
+            // (`Downloading: XX%`) that a class-name-only test would either bypass with a
+            // fragile `progress: 0` argument or misassert. Its class-name is covered indirectly
+            // by the download-button visibility test below, and its progress-format branch has
+            // a dedicated test.
+            const states = ['ready', 'downloadable', 'session-failed', 'unsupported', 'unavailable'];
+            states.forEach(function (status) {
+                fakeController.fire('capability-state-changed', {
+                    status: status, message: 'message for ' + status, progress: 0
+                });
+
+                const banner = document.getElementById('ai-status-banner');
+                banner.className.should.equal('ai-status-banner status-' + status);
+                banner.querySelector('.status-text').textContent.should.equal('message for ' + status);
+            });
+        });
+
+        it('should apply status-downloading as the banner CSS class when the Assistant Capability State is downloading, so the view\'s class vocabulary matches the controller', function () {
             fakeController.fire('capability-state-changed', {
-                status: 'ready', message: 'Gemini Nano is ready', progress: 0
+                status: 'downloading', message: 'Downloading model', progress: 0
             });
 
             const banner = document.getElementById('ai-status-banner');
-            banner.className.should.contain('status-ready');
-            banner.querySelector('.status-text').textContent.should.equal('Gemini Nano is ready');
+            banner.className.should.equal('ai-status-banner status-downloading');
         });
 
-        it('should apply a status-downloadable CSS class (not a translated status-needs-download) when the Assistant Capability State is downloadable, so the view\'s class vocabulary matches the controller', function () {
-            fakeController.fire('capability-state-changed', {
-                status: 'downloadable', message: 'Model can be downloaded', progress: 0
+        it('should show the download button on downloadable/downloading and hide it on every other banner-painting state, so the developer is not invited to re-download a ready model', function () {
+            const rows = [
+                {status: 'downloadable', hidden: false, disabled: false},
+                {status: 'downloading', hidden: false, disabled: true, progress: 0.4},
+                {status: 'ready', hidden: true},
+                {status: 'session-failed', hidden: true},
+                {status: 'unsupported', hidden: true},
+                {status: 'unavailable', hidden: true}
+            ];
+            rows.forEach(function (row) {
+                fakeController.fire('capability-state-changed', {
+                    status: row.status, message: row.status, progress: row.progress || 0
+                });
+
+                const downloadButton = document.getElementById('ai-download-button');
+                if (row.hidden) {
+                    downloadButton.style.display.should.equal('none');
+                } else {
+                    downloadButton.style.display.should.not.equal('none');
+                    downloadButton.disabled.should.equal(row.disabled);
+                }
             });
-
-            const banner = document.getElementById('ai-status-banner');
-            banner.className.should.contain('status-downloadable');
-            banner.className.should.not.contain('status-needs-download');
         });
 
-        it('should show the download button when the Assistant Capability State is downloadable', function () {
-            fakeController.fire('capability-state-changed', {
-                status: 'downloadable', message: 'Model can be downloaded', progress: 0
-            });
-
-            const downloadButton = document.getElementById('ai-download-button');
-            downloadButton.style.display.should.not.equal('none');
-            downloadButton.disabled.should.be.false;
-        });
-
-        it('should apply status-downloading and surface the progress percent message when the Assistant Capability State is downloading', function () {
+        it('should surface the progress percent message when the Assistant Capability State is downloading, so download progress is visible in the banner text', function () {
             fakeController.fire('capability-state-changed', {
                 status: 'downloading', message: 'Downloading model', progress: 0.42
             });
 
             const banner = document.getElementById('ai-status-banner');
-            banner.className.should.contain('status-downloading');
             banner.querySelector('.status-text').textContent.should.contain('42');
-            const downloadButton = document.getElementById('ai-download-button');
-            downloadButton.style.display.should.not.equal('none');
-            downloadButton.disabled.should.be.true;
-        });
-
-        it('should apply a status-unsupported CSS class when the controller reports an unsupported browser', function () {
-            fakeController.fire('capability-state-changed', {
-                status: 'unsupported', message: 'Browser unsupported', progress: 0
-            });
-
-            const banner = document.getElementById('ai-status-banner');
-            banner.className.should.contain('status-unsupported');
-            banner.querySelector('.status-text').textContent.should.equal('Browser unsupported');
-        });
-
-        it('should apply a status-unavailable CSS class when the controller reports unavailable', function () {
-            fakeController.fire('capability-state-changed', {
-                status: 'unavailable', message: 'Local AI cannot run on this device', progress: 0
-            });
-
-            const banner = document.getElementById('ai-status-banner');
-            banner.className.should.contain('status-unavailable');
-            banner.querySelector('.status-text').textContent.should.equal('Local AI cannot run on this device');
-        });
-
-        it('should hide the download button for every non-download Assistant Capability State that paints a banner, so the developer is not invited to re-download a ready model', function () {
-            const nonDownloadStates = ['ready', 'unsupported', 'unavailable'];
-            nonDownloadStates.forEach(function (status) {
-                fakeController.fire('capability-state-changed', {
-                    status: status, message: status, progress: 0
-                });
-                const downloadButton = document.getElementById('ai-download-button');
-                downloadButton.style.display.should.equal('none');
-            });
         });
 
         it('should leave the existing banner untouched when streaming-failed arrives — recovery is offered implicitly via the next sendUserMessage, not via a new banner — per PRD user story 8', function () {
@@ -568,33 +554,61 @@ describe('AIChat', function () {
         });
     });
 
-    describe('Empty-conversation gating for memory indicator and Clear History button', function () {
-        it('should hide the memory indicator on a fresh load before any messages exist', function () {
-            const host = document.getElementById('ai-memory-indicator');
-            host.should.exist;
-            const btn = host.querySelector('.memory-indicator-btn');
-            btn.hasAttribute('hidden').should.be.true;
-        });
+    describe('Empty-conversation gating for token counter and Clear History button', function () {
+        const READY = {status: 'ready', message: 'ready', progress: 0};
+        const USAGE = {inputUsage: 100, inputQuota: 1000, percentUsed: 10};
 
-        it('should render the memory indicator host with an accessible button so screen-reader users can identify the widget', function () {
-            const btn = document.querySelector('.memory-indicator-btn');
-            btn.should.exist;
-            btn.getAttribute('aria-label').should.be.a('string');
-            btn.getAttribute('aria-label').length.should.be.above(0);
-        });
-
-        it('should keep the memory indicator hidden after a ready capability state with null usage info in an empty conversation', function () {
-            fakeController.fire('capability-state-changed', {
-                status: 'ready', message: 'ready', progress: 0
+        function runScenario(events) {
+            events.forEach(function (evt) {
+                if (evt.type === 'send') {
+                    const input = document.getElementById('ai-input');
+                    input.value = evt.text;
+                    input.dispatchEvent(new Event('input'));
+                    document.getElementById('ai-send-button').click();
+                } else if (evt.type === 'stream-complete') {
+                    fakeController.fire('stream-complete', {content: evt.content || 'a'});
+                } else if (evt.type === 'conversation-loaded') {
+                    fakeController.fire('conversation-loaded', evt.turns);
+                } else if (evt.type === 'conversation-cleared') {
+                    fakeController.fire('conversation-cleared');
+                } else if (evt.type === 'capability-state-changed') {
+                    fakeController.fire('capability-state-changed', evt.state || READY);
+                }
             });
-
+            // Wait 10ms for the usage-info microtask ladder to settle; subsequent `.then` chains
+            // need a real tick even though `getUsageInfo` returns an already-resolved promise.
             return new Promise(function (resolve) { setTimeout(resolve, 10); }).then(function () {
-                const btn = document.querySelector('.memory-indicator-btn');
-                btn.hasAttribute('hidden').should.be.true;
+                const counter = document.getElementById('ai-token-counter');
+                const clearButton = document.getElementById('ai-clear-history-button');
+                return {
+                    counterHidden: counter.hasAttribute('hidden'),
+                    counterText: counter.textContent,
+                    clearButtonDisplay: clearButton.style.display
+                };
             });
+        }
+
+        function rebuild(usageInfo) {
+            fixtures.innerHTML = '<div id="ai-chat"></div>';
+            fakeController = createFakeController();
+            fakeTranscript = createFakeTranscript();
+            fakeController.getUsageInfo = function () { return Promise.resolve(usageInfo); };
+            aiChat = new AIChat('ai-chat', {
+                controller: fakeController,
+                transcriptFactory: function () { return fakeTranscript; },
+                providersRegistry: fakeProviders,
+                storage: fakeStorage
+            });
+        }
+
+        it('should render the token counter hidden on a fresh load and preserve its role=status / aria-live=polite attributes, so a pristine panel has no pill and the hide gate does not regress screen-reader announcement behaviour', function () {
+            const counter = document.getElementById('ai-token-counter');
+            counter.hasAttribute('hidden').should.be.true;
+            counter.getAttribute('role').should.equal('status');
+            counter.getAttribute('aria-live').should.equal('polite');
         });
 
-        it('should reveal the Clear History button as soon as the user sends the first message, so it is available alongside the assistant response rather than only after the reseed', function () {
+        it('should reveal the Clear History button synchronously on the first send, so it is available alongside the assistant response rather than only after the reseed', function () {
             const clearButton = document.getElementById('ai-clear-history-button');
             clearButton.style.display.should.equal('none');
 
@@ -606,165 +620,77 @@ describe('AIChat', function () {
             clearButton.style.display.should.not.equal('none');
         });
 
-        it('should reveal the memory indicator after the assistant stream completes for the first user turn', function () {
-            fakeController.getUsageInfo = function () {
-                return Promise.resolve({inputUsage: 100, inputQuota: 1000, percentUsed: 10});
-            };
-
-            let updateArgs = null;
-            const orig = aiChat._memoryIndicator.update.bind(aiChat._memoryIndicator);
-            aiChat._memoryIndicator.update = function (info) { updateArgs = info; orig(info); };
-
-            const input = document.getElementById('ai-input');
-            input.value = 'hi';
-            input.dispatchEvent(new Event('input'));
-            document.getElementById('ai-send-button').click();
-            fakeController.fire('stream-complete', {content: 'hello'});
-
-            return new Promise(function (resolve) { setTimeout(resolve, 10); }).then(function () {
-                updateArgs.should.exist;
-                updateArgs.hasMessages.should.be.true;
-                updateArgs.inputUsage.should.equal(100);
-            });
-        });
-
-        it('should hide the memory indicator and the Clear History button on conversation-cleared', function () {
-            // Seed a non-empty conversation with visible pill and clear button.
-            fakeController.getUsageInfo = function () {
-                return Promise.resolve({inputUsage: 100, inputQuota: 1000, percentUsed: 10});
-            };
-
-            let lastUpdateArgs = null;
-            const orig = aiChat._memoryIndicator.update.bind(aiChat._memoryIndicator);
-            aiChat._memoryIndicator.update = function (info) { lastUpdateArgs = info; orig(info); };
-
-            fakeController.fire('conversation-loaded', [{role: 'user', content: 'hi'}]);
-            fakeController.fire('capability-state-changed', {
-                status: 'ready', message: 'ready', progress: 0
-            });
-
-            return new Promise(function (resolve) { setTimeout(resolve, 10); }).then(function () {
-                lastUpdateArgs.should.exist;
-                lastUpdateArgs.hasMessages.should.be.true;
-
-                const clearButton = document.getElementById('ai-clear-history-button');
-                clearButton.style.display.should.not.equal('none');
-
-                // Now clear. Post-clear a capability-state ready may still arrive due to reseed;
-                // include one to prove the ready path is a no-op for an empty conversation.
-                fakeController.fire('conversation-cleared');
-                fakeController.fire('capability-state-changed', {
-                    status: 'ready', message: 'ready', progress: 0
-                });
-
-                return new Promise(function (resolve) { setTimeout(resolve, 10); });
-            }).then(function () {
-                lastUpdateArgs.hasMessages.should.be.false;
-                const clearButton = document.getElementById('ai-clear-history-button');
-                clearButton.style.display.should.equal('none');
-            });
-        });
-
-        it('should reveal the memory indicator and Clear History button again when a new message is sent after a clear', function () {
-            fakeController.getUsageInfo = function () {
-                return Promise.resolve({inputUsage: 50, inputQuota: 1000, percentUsed: 5});
-            };
-
-            let lastUpdateArgs = null;
-            const orig = aiChat._memoryIndicator.update.bind(aiChat._memoryIndicator);
-            aiChat._memoryIndicator.update = function (info) { lastUpdateArgs = info; orig(info); };
-
-            fakeController.fire('conversation-cleared');
-
-            const input = document.getElementById('ai-input');
-            input.value = 'again';
-            input.dispatchEvent(new Event('input'));
-            document.getElementById('ai-send-button').click();
-            fakeController.fire('stream-complete', {content: 'ok'});
-            // After clear + reseed, the controller re-broadcasts `ready`; that is the existing
-            // show point for the Clear History button. Firing it here matches the runtime flow.
-            fakeController.fire('capability-state-changed', {
-                status: 'ready', message: 'ready', progress: 0
-            });
-
-            return new Promise(function (resolve) { setTimeout(resolve, 10); }).then(function () {
-                lastUpdateArgs.should.exist;
-                lastUpdateArgs.hasMessages.should.be.true;
-                const clearButton = document.getElementById('ai-clear-history-button');
-                clearButton.style.display.should.not.equal('none');
-            });
-        });
-
-        it('should reveal the memory indicator once usage info resolves for a restored non-empty conversation', function () {
-            fakeController.getUsageInfo = function () {
-                return Promise.resolve({inputUsage: 200, inputQuota: 1000, percentUsed: 20});
-            };
-
-            let updateArgs = null;
-            const orig = aiChat._memoryIndicator.update.bind(aiChat._memoryIndicator);
-            aiChat._memoryIndicator.update = function (info) { updateArgs = info; orig(info); };
-
-            fakeController.fire('conversation-loaded', [
-                {role: 'user', content: 'q'},
-                {role: 'assistant', content: 'a'}
-            ]);
-            fakeController.fire('capability-state-changed', {
-                status: 'ready', message: 'ready', progress: 0
-            });
-
-            return new Promise(function (resolve) { setTimeout(resolve, 10); }).then(function () {
-                updateArgs.should.exist;
-                updateArgs.hasMessages.should.be.true;
-                updateArgs.inputUsage.should.equal(200);
-            });
-        });
-
-        it('should leave the memory indicator and Clear History button hidden when a restored conversation is empty', function () {
-            fakeController.fire('conversation-loaded', []);
-            fakeController.fire('capability-state-changed', {
-                status: 'ready', message: 'ready', progress: 0
-            });
-
-            return new Promise(function (resolve) { setTimeout(resolve, 10); }).then(function () {
-                const btn = document.querySelector('.memory-indicator-btn');
-                btn.hasAttribute('hidden').should.be.true;
-                const clearButton = document.getElementById('ai-clear-history-button');
-                clearButton.style.display.should.equal('none');
-            });
-        });
-
-        it('should not call the memory indicator with hasMessages false when a usage-info refresh briefly returns null mid-conversation', function () {
-            let updateCalls = [];
-            const orig = aiChat._memoryIndicator.update.bind(aiChat._memoryIndicator);
-            aiChat._memoryIndicator.update = function (info) { updateCalls.push(info); orig(info); };
-
-            let usageQueue = [
-                {inputUsage: 100, inputQuota: 1000, percentUsed: 10},
-                null
+        it('should apply the empty-conversation gate to every terminal-state scenario: keep both widgets hidden when the conversation is empty; reveal them once the conversation is non-empty and usage info has resolved', function () {
+            const rows = [
+                {usage: null, events: [{type: 'capability-state-changed'}],
+                 counterHidden: true, counterText: '', clearButtonDisplay: 'none'},
+                {usage: USAGE, events: [{type: 'send', text: 'hi'}, {type: 'stream-complete'}],
+                 counterHidden: false, counterContains: '100'},
+                {usage: {inputUsage: 200, inputQuota: 1000, percentUsed: 20},
+                 events: [
+                     {type: 'conversation-loaded', turns: [{role: 'user', content: 'q'}, {role: 'assistant', content: 'a'}]},
+                     {type: 'capability-state-changed'}
+                 ], counterHidden: false, counterContains: '200'},
+                {usage: USAGE, events: [{type: 'conversation-loaded', turns: []}, {type: 'capability-state-changed'}],
+                 counterHidden: true, clearButtonDisplay: 'none'}
             ];
-            fakeController.getUsageInfo = function () {
-                return Promise.resolve(usageQueue.shift());
-            };
 
-            const input = document.getElementById('ai-input');
-            input.value = 'q';
-            input.dispatchEvent(new Event('input'));
-            document.getElementById('ai-send-button').click();
-            fakeController.fire('stream-complete', {content: 'a'});
-
-            return new Promise(function (resolve) { setTimeout(resolve, 10); }).then(function () {
-                // First update: should have hasMessages true
-                updateCalls.filter(function (c) { return c.hasMessages === true; }).length.should.be.above(0);
-
-                // Second refresh: usage briefly null — _updateMemoryIndicator should not call update with hasMessages false
-                fakeController.fire('capability-state-changed', {
-                    status: 'ready', message: 'ready', progress: 0
+            return rows.reduce(function (chain, row) {
+                return chain.then(function () {
+                    rebuild(row.usage);
+                    return runScenario(row.events).then(function (snap) {
+                        snap.counterHidden.should.equal(row.counterHidden);
+                        if (row.counterText !== undefined) { snap.counterText.should.equal(row.counterText); }
+                        if (row.counterContains !== undefined) { snap.counterText.should.contain(row.counterContains); }
+                        if (row.clearButtonDisplay !== undefined) { snap.clearButtonDisplay.should.equal(row.clearButtonDisplay); }
+                    });
                 });
+            }, Promise.resolve());
+        });
 
-                return new Promise(function (resolve) { setTimeout(resolve, 10); });
-            }).then(function () {
-                const falseCalls = updateCalls.filter(function (c) { return c.hasMessages === false; });
-                falseCalls.length.should.equal(0);
+        it('should hide both widgets on conversation-cleared (post-clear reseed ready stays hidden), then reveal them again once a new message is sent, so the panel cycles: pre-clear active → cleared/fresh → post-send active', function () {
+            fakeController.getUsageInfo = function () { return Promise.resolve(USAGE); };
+
+            return runScenario([
+                {type: 'conversation-loaded', turns: [{role: 'user', content: 'hi'}]},
+                {type: 'capability-state-changed'}
+            ]).then(function (before) {
+                before.counterHidden.should.be.false;
+                before.clearButtonDisplay.should.not.equal('none');
+
+                // Post-clear a capability-state ready may still arrive due to reseed; include one
+                // to prove the ready path is a no-op for an empty conversation.
+                return runScenario([{type: 'conversation-cleared'}, {type: 'capability-state-changed'}]);
+            }).then(function (afterClear) {
+                afterClear.counterHidden.should.be.true;
+                afterClear.counterText.should.equal('');
+                afterClear.clearButtonDisplay.should.equal('none');
+
+                return runScenario([
+                    {type: 'send', text: 'again'},
+                    {type: 'stream-complete', content: 'ok'},
+                    {type: 'capability-state-changed'}
+                ]);
+            }).then(function (afterResend) {
+                afterResend.counterHidden.should.be.false;
+                afterResend.clearButtonDisplay.should.not.equal('none');
+            });
+        });
+
+        it('should not flicker the token counter off mid-stream when a usage-info refresh briefly returns null, so the last valid pill stays visible until the next successful update', function () {
+            let usageQueue = [USAGE, null];
+            fakeController.getUsageInfo = function () { return Promise.resolve(usageQueue.shift()); };
+
+            return runScenario([
+                {type: 'send', text: 'q'},
+                {type: 'stream-complete'}
+            ]).then(function (first) {
+                first.counterHidden.should.be.false;
+                first.counterText.should.contain('100');
+                return runScenario([{type: 'capability-state-changed'}]);
+            }).then(function (second) {
+                second.counterHidden.should.be.false;
+                second.counterText.should.contain('100');
             });
         });
     });
@@ -823,30 +749,21 @@ describe('AIChat', function () {
             slot.textContent.should.contain('Failed to copy');
         });
 
-        it('should clear a visible inline error when the developer resumes typing into the send input, so a stale error does not linger during the next action', function () {
-            fakeController.fire('stream-failed', new Error('boom'));
-            const slot = document.getElementById('ai-error-slot');
-            slot.hasAttribute('hidden').should.be.false;
-
+        it('should clear a visible inline error on every keydown regardless of key, so any letter, modifier, navigation key, or Enter dismisses the stale error before the next action', function () {
             const input = document.getElementById('ai-input');
-            input.value = 'x';
-            input.dispatchEvent(new Event('input'));
-
-            slot.hasAttribute('hidden').should.be.true;
-            slot.textContent.should.equal('');
-        });
-
-        it('should clear a visible inline error on any keydown in the send input, so pressing modifier or navigation keys also dismisses the stale error', function () {
-            fakeController.fire('stream-failed', new Error('boom'));
             const slot = document.getElementById('ai-error-slot');
-            slot.hasAttribute('hidden').should.be.false;
 
-            const input = document.getElementById('ai-input');
-            const evt = new Event('keydown');
-            evt.key = 'a';
-            input.dispatchEvent(evt);
+            ['a', 'Control', 'Enter', 'ArrowLeft'].forEach(function (key) {
+                fakeController.fire('stream-failed', new Error('boom'));
+                slot.hasAttribute('hidden').should.be.false;
 
-            slot.hasAttribute('hidden').should.be.true;
+                const evt = new Event('keydown');
+                evt.key = key;
+                input.dispatchEvent(evt);
+
+                slot.hasAttribute('hidden').should.be.true;
+                slot.textContent.should.equal('');
+            });
         });
 
         it('should clear a visible inline error when the developer sends a new message, so retrying via Send starts from a clean state', function () {
@@ -874,6 +791,8 @@ describe('AIChat', function () {
         });
     });
 
+    // Real-modal rendering, dropdown, form and Save behaviour is covered in AISettingsModal.spec.js.
+    // The tests below cover the view's wiring to the modal via a fake modal factory.
     describe('Settings modal', function () {
         /* jshint camelcase:false */
         it('should render a gear icon button in the header with an accessible label', function () {
@@ -968,47 +887,6 @@ describe('AIChat', function () {
             }).then(function () {
                 providerCalls.length.should.equal(0);
                 (fakeStorage._data.ai_provider_name === undefined).should.be.true;
-            });
-        });
-
-        it('should drive the real settings modal end-to-end: gear click opens the modal, Save on the modal triggers controller.setProvider', function () {
-            const setProviderCalls = [];
-            fakeController.setProvider = function (name, config) {
-                setProviderCalls.push({ name: name, config: config });
-                return Promise.resolve();
-            };
-
-            fixtures.innerHTML = '<div id="ai-chat"></div>';
-            aiChat = new AIChat('ai-chat', {
-                controller: fakeController,
-                transcriptFactory: function () { return fakeTranscript; },
-                providersRegistry: fakeProviders,
-                storage: fakeStorage
-            });
-
-            document.getElementById('ai-settings-button').click();
-
-            return new Promise(function (resolve) { setTimeout(resolve, 10); }).then(function () {
-                const dialog = document.querySelector('.ai-settings-modal');
-                dialog.should.exist;
-
-                const select = document.querySelector('.ai-settings-provider-select');
-                select.value = 'openai';
-                select.dispatchEvent(new Event('change'));
-
-                const inputs = document.querySelectorAll('.ai-settings-fields input');
-                Array.prototype.forEach.call(inputs, function (input) {
-                    input.value = 'x';
-                    input.dispatchEvent(new Event('input'));
-                });
-
-                document.querySelector('.ai-settings-save').click();
-                return new Promise(function (resolve) { setTimeout(resolve, 10); });
-            }).then(function () {
-                setProviderCalls.length.should.equal(1);
-                setProviderCalls[0].name.should.equal('openai');
-                setProviderCalls[0].config.should.deep.equal({ baseUrl: 'x', apiKey: 'x', model: 'x' });
-                (document.querySelector('.ai-settings-modal') === null).should.be.true;
             });
         });
     });
