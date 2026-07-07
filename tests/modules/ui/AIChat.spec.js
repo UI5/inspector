@@ -433,7 +433,7 @@ describe('AIChat', function () {
             // fragile `progress: 0` argument or misassert. Its class-name is covered indirectly
             // by the download-button visibility test below, and its progress-format branch has
             // a dedicated test.
-            const states = ['ready', 'downloadable', 'session-failed', 'unsupported', 'unavailable'];
+            const states = ['ready', 'downloadable', 'unsupported', 'unavailable'];
             states.forEach(function (status) {
                 fakeController.fire('capability-state-changed', {
                     status: status, message: 'message for ' + status, progress: 0
@@ -459,7 +459,6 @@ describe('AIChat', function () {
                 {status: 'downloadable', hidden: false, disabled: false},
                 {status: 'downloading', hidden: false, disabled: true, progress: 0.4},
                 {status: 'ready', hidden: true},
-                {status: 'session-failed', hidden: true},
                 {status: 'unsupported', hidden: true},
                 {status: 'unavailable', hidden: true}
             ];

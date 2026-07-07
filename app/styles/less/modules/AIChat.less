@@ -136,9 +136,9 @@
         }
     }
 
-    // Recoverable streaming failure: framed as a warning, not a terminal
-    // error, because the prior banner is kept and recovery clears on the
-    // next successful send.
+    // Recoverable failure: framed as a warning, not a terminal
+    // error, because the developer can recover via clear-history or a
+    // controller-driven reseed on the next clearConversation()/setUrl().
     &.status-streaming-failed {
         background-color: fade(@red, 15%);
         border-color: @border-gray-lighter;
