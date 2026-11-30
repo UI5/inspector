@@ -47,13 +47,14 @@ function AssistantController({
     this._conversationMemory = [];
     this._inspectionContext = null;
     this._isStreaming = false;
+    this._abortController = null;
 }
 
 /**
  * Register a listener.
  *
  * Events: `capability-state-changed`, `conversation-loaded`, `stream-chunk`, `stream-complete`,
- * `stream-failed`, `conversation-cleared`, `inspection-context-cleared`.
+ * `stream-failed`, `stream-aborted`, `conversation-cleared`, `inspection-context-cleared`.
  *
  * @param {string} event
  * @param {Function} handler
@@ -146,12 +147,15 @@ AssistantController.prototype.sendUserMessage = function (userMessage) {
     });
 
     this._isStreaming = true;
+    this._abortController = new AbortController();
 
+    let partial = '';
     const onChunk = (textDelta) => {
+        partial += textDelta;
         this._emit('stream-chunk', textDelta);
     };
 
-    return this._provider.sendMessage(messages, { onChunk: onChunk }).then((fullText) => {
+    return this._provider.sendMessage(messages, { onChunk: onChunk, signal: this._abortController.signal }).then((fullText) => {
         return this._conversationStore.append(this._currentUrl, {
             role: 'user',
             content: userMessage
@@ -164,6 +168,7 @@ AssistantController.prototype.sendUserMessage = function (userMessage) {
             this._conversationMemory.push({ role: 'user', content: userMessage });
             this._conversationMemory.push({ role: 'assistant', content: fullText });
             this._isStreaming = false;
+            this._abortController = null;
             if (this._capabilityState.status === 'streaming-failed') {
                 this._setCapabilityState('ready', this._lastReadyMessage, 0);
             }
@@ -172,10 +177,30 @@ AssistantController.prototype.sendUserMessage = function (userMessage) {
         });
     }, (err) => {
         this._isStreaming = false;
+        this._abortController = null;
+
+        // A user-initiated stop is not a failure: keep whatever streamed, return to ready, and
+        // do not persist the aborted turn. Both providers tag aborts as `AbortError`.
+        if (err && err.name === 'AbortError') {
+            this._setCapabilityState('ready', this._lastReadyMessage, 0);
+            this._emit('stream-aborted', { content: partial });
+            return { content: partial, aborted: true };
+        }
+
         this._setCapabilityState('streaming-failed', err && err.message ? err.message : 'Streaming failed', 0);
         this._emit('stream-failed', err);
         throw err;
     });
+};
+
+/**
+ * Abort an in-flight `sendUserMessage`. No-op when nothing is streaming. The provider rejects with
+ * an `AbortError`, which `sendUserMessage` turns into a `stream-aborted` event (not `stream-failed`).
+ */
+AssistantController.prototype.cancelStreaming = function () {
+    if (this._isStreaming && this._abortController) {
+        this._abortController.abort();
+    }
 };
 
 /**
@@ -283,6 +308,7 @@ AssistantController.prototype.getUsageInfo = function () {
 };
 
 AssistantController.prototype.destroy = function () {
+    this.cancelStreaming();
     this._provider.destroy();
     this._listeners = {};
 };

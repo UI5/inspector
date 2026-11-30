@@ -151,6 +151,9 @@ AIChat.prototype._render = function () {
                     <button class="ai-send-button" id="ai-send-button" disabled aria-label="Send message">
                         Send
                     </button>
+                    <button class="ai-stop-button" id="ai-stop-button" hidden aria-label="Stop generating">
+                        Stop
+                    </button>
                 </div>
                 <div class="input-footer">
                     <span class="token-counter" id="ai-token-counter" role="status" aria-live="polite" hidden></span>
@@ -177,6 +180,7 @@ AIChat.prototype._render = function () {
 AIChat.prototype._attachEventListeners = function () {
     const input = document.getElementById('ai-input');
     const sendButton = document.getElementById('ai-send-button');
+    const stopButton = document.getElementById('ai-stop-button');
     const downloadButton = document.getElementById('ai-download-button');
     const clearHistoryButton = document.getElementById('ai-clear-history-button');
     const contextClearButton = document.getElementById('ai-context-clear-button');
@@ -184,6 +188,15 @@ AIChat.prototype._attachEventListeners = function () {
 
     sendButton.addEventListener('click', () => {
         this._handleSendMessage();
+    });
+
+    stopButton.addEventListener('click', () => {
+        // Disable immediately so a second click cannot double-abort while the
+        // provider tears the stream down.
+        stopButton.disabled = true;
+        if (this._controller) {
+            this._controller.cancelStreaming();
+        }
     });
 
     input.addEventListener('keydown', (e) => {
@@ -278,12 +291,26 @@ AIChat.prototype._attachControllerListeners = function () {
         }
         this._isStreaming = false;
         this._hasMessages = true;
+        this._setStreamingUI(false);
+        this._updateTokenCounter();
+    });
+
+    this._controller.on('stream-aborted', (payload) => {
+        // User hit Stop: keep whatever streamed so far, no error UI.
+        if (this._streamingHandle) {
+            this._streamingHandle.finalize(payload && payload.content ? payload.content : '');
+            this._streamingHandle = null;
+        }
+        this._isStreaming = false;
+        this._hasMessages = true;
+        this._setStreamingUI(false);
         this._updateTokenCounter();
     });
 
     this._controller.on('stream-failed', (err) => {
         this._isStreaming = false;
         this._streamingHandle = null;
+        this._setStreamingUI(false);
         this._showError('Error: ' + (err && err.message ? err.message : 'streaming failed'));
     });
 
@@ -391,7 +418,6 @@ AIChat.prototype._handleSendMessage = function () {
     this._clearError();
 
     input.value = '';
-    document.getElementById('ai-send-button').disabled = true;
 
     this._transcript.appendUserTurn(userMessage);
     this._hasMessages = true;
@@ -401,11 +427,34 @@ AIChat.prototype._handleSendMessage = function () {
     }
 
     this._isStreaming = true;
+    this._setStreamingUI(true);
     this._streamingHandle = this._transcript.beginAssistantTurn();
 
     this._controller.sendUserMessage(userMessage).catch(() => {
         // stream-failed event handler surfaces the error.
     });
+};
+
+/**
+ * Toggle the input area between idle and streaming. While streaming, Send is hidden/disabled and a
+ * Stop button is revealed; leaving streaming reverses it and re-enables Send iff the input has text.
+ *
+ * @param {boolean} isStreaming
+ * @private
+ */
+AIChat.prototype._setStreamingUI = function (isStreaming) {
+    const input = document.getElementById('ai-input');
+    const sendButton = document.getElementById('ai-send-button');
+    const stopButton = document.getElementById('ai-stop-button');
+
+    if (sendButton) {
+        sendButton.hidden = isStreaming;
+        sendButton.disabled = isStreaming || !(input && input.value.trim().length > 0);
+    }
+    if (stopButton) {
+        stopButton.hidden = !isStreaming;
+        stopButton.disabled = !isStreaming;
+    }
 };
 
 AIChat.prototype._handleClearHistory = function () {

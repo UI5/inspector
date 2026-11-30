@@ -49,6 +49,7 @@ function createFakeController() {
         setUrl: function () {},
         downloadModel: function () { return Promise.resolve(); },
         sendUserMessage: function () { return Promise.resolve(); },
+        cancelStreaming: function () { this.cancelStreamingCalls = (this.cancelStreamingCalls || 0) + 1; },
         clearConversation: function () { return Promise.resolve(); },
         destroy: function () {}
     };
@@ -227,6 +228,64 @@ describe('AIChat', function () {
             slot.should.exist;
             slot.hasAttribute('hidden').should.be.false;
             slot.textContent.should.contain('boom');
+        });
+    });
+
+    describe('Stop button', function () {
+        function startStreaming() {
+            const input = document.getElementById('ai-input');
+            input.value = 'q';
+            input.dispatchEvent(new Event('input'));
+            document.getElementById('ai-send-button').click();
+        }
+
+        it('should hide the Stop button and show Send while idle', function () {
+            document.getElementById('ai-stop-button').hidden.should.equal(true);
+            document.getElementById('ai-send-button').hidden.should.equal(false);
+        });
+
+        it('should reveal the Stop button and hide Send while streaming', function () {
+            startStreaming();
+            document.getElementById('ai-stop-button').hidden.should.equal(false);
+            document.getElementById('ai-stop-button').disabled.should.equal(false);
+            document.getElementById('ai-send-button').hidden.should.equal(true);
+        });
+
+        it('should call controller.cancelStreaming and disable itself when clicked', function () {
+            startStreaming();
+            const stopButton = document.getElementById('ai-stop-button');
+            stopButton.click();
+            (fakeController.cancelStreamingCalls || 0).should.equal(1);
+            stopButton.disabled.should.equal(true);
+        });
+
+        it('should finalize the partial answer and restore Send on stream-aborted, with no error shown', function () {
+            startStreaming();
+            fakeController.fire('stream-chunk', 'partial ');
+            fakeController.fire('stream-aborted', {content: 'partial answer'});
+
+            const finalizeCalls = fakeTranscript.calls.filter(function (c) { return c.type === 'finalize'; });
+            finalizeCalls.length.should.equal(1);
+            finalizeCalls[0].content.should.equal('partial answer');
+
+            document.getElementById('ai-stop-button').hidden.should.equal(true);
+            document.getElementById('ai-send-button').hidden.should.equal(false);
+
+            document.getElementById('ai-error-slot').hasAttribute('hidden').should.be.true;
+        });
+
+        it('should hide the Stop button again after stream-complete', function () {
+            startStreaming();
+            fakeController.fire('stream-complete', {content: 'done'});
+            document.getElementById('ai-stop-button').hidden.should.equal(true);
+            document.getElementById('ai-send-button').hidden.should.equal(false);
+        });
+
+        it('should hide the Stop button again after stream-failed', function () {
+            startStreaming();
+            fakeController.fire('stream-failed', new Error('boom'));
+            document.getElementById('ai-stop-button').hidden.should.equal(true);
+            document.getElementById('ai-send-button').hidden.should.equal(false);
         });
     });
 

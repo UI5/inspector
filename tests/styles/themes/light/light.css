@@ -1679,6 +1679,28 @@ elements-registry-master-view:not([show-filtered-elements]) .selected ::selectio
   opacity: 0.5;
   cursor: not-allowed;
 }
+.ai-stop-button {
+  padding: 10px 20px;
+  background-color: #7F1D1D;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.2s;
+}
+.ai-stop-button[hidden] {
+  display: none;
+}
+.ai-stop-button:hover:not(:disabled) {
+  background-color: #551414;
+}
+.ai-stop-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .input-footer {
   display: flex;
   justify-content: space-between;
@@ -1996,6 +2018,137 @@ elements-registry-master-view:not([show-filtered-elements]) .selected ::selectio
   100% {
     content: '...';
   }
+}
+.ai-settings-host {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 1000;
+}
+.ai-settings-dialog {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: all;
+}
+.ai-settings-dialog .settings-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(2px);
+}
+.ai-settings-dialog .settings-content {
+  position: relative;
+  background: #fff;
+  border-radius: 8px;
+  padding: 24px;
+  max-width: 420px;
+  width: 90%;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  z-index: 1;
+  animation: confirmSlideIn 0.2s ease-out;
+}
+.ai-settings-dialog .settings-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #222;
+  margin-bottom: 16px;
+}
+.ai-settings-dialog .settings-body {
+  margin-bottom: 20px;
+}
+.ai-settings-dialog .settings-field {
+  margin-bottom: 12px;
+}
+.ai-settings-dialog .settings-field:last-child {
+  margin-bottom: 0;
+}
+.ai-settings-dialog .settings-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #222;
+  margin-bottom: 4px;
+}
+.ai-settings-dialog .settings-select,
+.ai-settings-dialog .settings-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #d4d4d4;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  background-color: #fff;
+  color: #222;
+  box-sizing: border-box;
+}
+.ai-settings-dialog .settings-select:focus,
+.ai-settings-dialog .settings-input:focus {
+  outline: none;
+  border-color: #3879D9;
+  box-shadow: 0 0 0 2px rgba(56, 121, 217, 0.1);
+}
+.ai-settings-dialog .settings-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.ai-settings-dialog .settings-button {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 0.2s;
+}
+.ai-settings-dialog .settings-button.settings-cancel {
+  background-color: #eee;
+  color: #222;
+}
+.ai-settings-dialog .settings-button.settings-cancel:hover {
+  background-color: #d5d5d5;
+}
+.ai-settings-dialog .settings-button.settings-save {
+  background-color: #3879D9;
+  color: #fff;
+}
+.ai-settings-dialog .settings-button.settings-save:hover {
+  background-color: #2460ba;
+}
+.ai-settings-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #a3a3a3;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: 4px;
+  transition: color 0.15s, background-color 0.15s;
+}
+.ai-settings-button:hover {
+  color: #222;
+  background-color: rgba(187, 187, 187, 0.15);
+}
+.ai-settings-button svg {
+  display: block;
 }
 .ai-message.message-assistant .message-content {
   color: #222 !important;
