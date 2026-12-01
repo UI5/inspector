@@ -53,6 +53,7 @@ function AIChat(containerId, {
     this._controller = null;
     this._providerName = 'gemini-nano';
     this._providerConfig = {};
+    this._currentUrl = null;
     this._isStreaming = false;
     this._streamingHandle = null;
     this._hasShownUsageWarning = false;
@@ -92,10 +93,13 @@ AIChat.prototype.init = function () {
 /**
  * @private
  */
-AIChat.prototype._createController = function (providerName, providerConfig) {
+AIChat.prototype._createController = function (providerName, providerConfig, seed) {
+    seed = seed || {};
     return new AssistantController({
         providerName: providerName,
         providerConfig: providerConfig,
+        currentUrl: seed.currentUrl !== undefined ? seed.currentUrl : null,
+        conversationMemory: seed.conversationMemory || null,
         getAppInfo: this._getAppInfo || function () { return null; },
         getConsoleErrors: this._getConsoleErrors || function () { return []; },
         clearConsoleErrors: this._clearConsoleErrors || function () {}
@@ -308,6 +312,11 @@ AIChat.prototype._attachControllerListeners = function () {
     });
 
     this._controller.on('stream-failed', (err) => {
+        // Remove the pending "Thinking" assistant bubble so the busy indicator stops; the error is
+        // surfaced in the inline error slot, not the transcript.
+        if (this._streamingHandle && typeof this._streamingHandle.discard === 'function') {
+            this._streamingHandle.discard();
+        }
         this._isStreaming = false;
         this._streamingHandle = null;
         this._setStreamingUI(false);
@@ -380,7 +389,7 @@ AIChat.prototype._onCapabilityStateChanged = function (state) {
 
 /** @private */
 AIChat.prototype._checkModelAvailability = function () {
-    this._controller.initialize();
+    return this._controller.initialize();
 };
 
 /**
@@ -621,6 +630,7 @@ AIChat.prototype.onTabActivated = function () {
 
 /** @param {string} url */
 AIChat.prototype.setUrl = function (url) {
+    this._currentUrl = url;
     if (this._controller) {
         this._controller.setUrl(url);
     }
@@ -655,7 +665,10 @@ AIChat.prototype._clearError = function () {
 };
 
 /**
- * Persist the new provider selection and hot-swap the controller without a panel reload.
+ * Persist the new provider selection and hot-swap the controller without a panel reload or losing
+ * the conversation. The old controller's in-memory conversation and the current URL are carried into
+ * the new controller, and only the capability banner is refreshed — the transcript is NOT reloaded
+ * or reset, so the visible chat (including turns not yet persisted to storage) survives the change.
  * @private
  * @param {string} name
  * @param {Object} config
@@ -666,10 +679,13 @@ AIChat.prototype._applyProviderSettings = function (name, config) {
         this._providerConfig = config;
 
         const oldController = this._controller;
-        this._controller = this._createController(name, config);
+        const carriedMemory = oldController ? oldController.getConversationMemory() : [];
 
-        this._hasMessages = false;
-        this._hasShownUsageWarning = false;
+        this._controller = this._createController(name, config, {
+            currentUrl: this._currentUrl,
+            conversationMemory: carriedMemory
+        });
+
         this._isStreaming = false;
         this._streamingHandle = null;
 
@@ -678,7 +694,9 @@ AIChat.prototype._applyProviderSettings = function (name, config) {
             oldController.destroy();
         }
 
-        this._checkModelAvailability();
+        // Capability-only refresh: do not reload memory or reset the transcript, so the existing
+        // conversation is preserved across the provider/config change.
+        return this._controller.refreshCapability();
     });
 };
 

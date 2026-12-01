@@ -44,9 +44,11 @@ function createFakeController() {
             (listeners[event] || []).forEach(function (h) { h(payload); });
         },
         initialize: function () { return Promise.resolve(); },
+        refreshCapability: function () { this.refreshCalls = (this.refreshCalls || 0) + 1; return Promise.resolve(); },
+        getConversationMemory: function () { return (this._memory || []).slice(); },
         getUsageInfo: function () { return Promise.resolve(null); },
         updateInspectionContext: function () {},
-        setUrl: function () {},
+        setUrl: function (url) { this.setUrlCalls = (this.setUrlCalls || []); this.setUrlCalls.push(url); },
         downloadModel: function () { return Promise.resolve(); },
         sendUserMessage: function () { return Promise.resolve(); },
         cancelStreaming: function () { this.cancelStreamingCalls = (this.cancelStreamingCalls || 0) + 1; },
@@ -68,7 +70,8 @@ function createFakeTranscript() {
     const calls = [];
     const streamingHandle = {
         streamChunk: function (chunk) { calls.push({type: 'streamChunk', chunk: chunk}); },
-        finalize: function (content) { calls.push({type: 'finalize', content: content}); }
+        finalize: function (content) { calls.push({type: 'finalize', content: content}); },
+        discard: function () { calls.push({type: 'discard'}); }
     };
     return {
         calls: calls,
@@ -228,6 +231,18 @@ describe('AIChat', function () {
             slot.should.exist;
             slot.hasAttribute('hidden').should.be.false;
             slot.textContent.should.contain('boom');
+        });
+
+        it('should discard the pending assistant bubble on failure so the busy indicator stops', function () {
+            const input = document.getElementById('ai-input');
+            input.value = 'q';
+            input.dispatchEvent(new Event('input'));
+            document.getElementById('ai-send-button').click();
+
+            fakeController.fire('stream-failed', new Error('boom'));
+
+            const discards = fakeTranscript.calls.filter(function (c) { return c.type === 'discard'; });
+            discards.length.should.equal(1);
         });
     });
 
@@ -795,7 +810,7 @@ describe('AIChat', function () {
     });
 
     describe('Provider hot-swap via _applyProviderSettings()', function () {
-        it('should save new settings, swap the controller, and call initialize on the new one', function () {
+        it('should save new settings and swap the controller', function () {
             const fakeStorage = createFakeStorage();
             const store = new ProviderSettingsStore({ storage: fakeStorage });
             aiChat._settingsStore = store;
@@ -818,6 +833,33 @@ describe('AIChat', function () {
                 swappedName.should.equal('openai');
                 swappedConfig.should.deep.equal({ baseUrl: 'http://localhost:6655', apiKey: 'k', model: 'gpt-4o' });
                 fakeStorage.data.aiProviderSettings.providerName.should.equal('openai');
+            });
+        });
+
+        it('should preserve the conversation on provider change: carry url + memory into the new controller, refresh capability, and never reset the transcript', function () {
+            aiChat.setUrl('https://example.com/app');
+            // Existing conversation lives on the old controller (the beforeEach fake).
+            fakeController._memory = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'yo' }];
+
+            const newFakeController = createFakeController();
+            let seedArg;
+            aiChat._createController = function (name, config, seed) {
+                seedArg = seed;
+                return newFakeController;
+            };
+
+            const resetsBefore = fakeTranscript.calls.filter(function (c) { return c.type === 'reset'; }).length;
+
+            aiChat._applyProviderSettings('openai', { baseUrl: 'http://x/openai/v1', apiKey: 'k', model: 'm' });
+
+            return new Promise(function (resolve) { setTimeout(resolve, 20); }).then(function () {
+                // Conversation carried into the new controller, not reloaded from storage.
+                seedArg.currentUrl.should.equal('https://example.com/app');
+                seedArg.conversationMemory.should.deep.equal([{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'yo' }]);
+                // Capability refreshed (no memory reload), and the transcript was never reset.
+                (newFakeController.refreshCalls || 0).should.be.above(0);
+                const resetsAfter = fakeTranscript.calls.filter(function (c) { return c.type === 'reset'; }).length;
+                resetsAfter.should.equal(resetsBefore);
             });
         });
 

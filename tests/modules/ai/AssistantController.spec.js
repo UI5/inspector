@@ -467,6 +467,46 @@ describe('AssistantController', function () {
         });
     });
 
+    describe('#refreshCapability() and conversation seeding (provider hot-swap support)', function () {
+        it('should update the capability banner without loading memory or emitting conversation-loaded', function () {
+            const harness = createController();
+            harness.provider.availabilityResult = { status: 'ready', message: 'ready now' };
+
+            return harness.controller.refreshCapability().then(function () {
+                harness.controller._capabilityState.status.should.equal('ready');
+                const loaded = harness.events.filter(function (e) { return e.type === 'conversation-loaded'; });
+                loaded.should.have.length(0);
+            });
+        });
+
+        it('should seed currentUrl and conversation memory from constructor options', function () {
+            const provider = createFakeProvider();
+            const seeded = [{ role: 'user', content: 'carried' }, { role: 'assistant', content: 'over' }];
+            const controller = new AssistantController({
+                createProvider: function () { return provider; },
+                conversationStore: createFakeConversationStore(),
+                currentUrl: 'https://example.com/app',
+                conversationMemory: seeded
+            });
+
+            controller.getConversationMemory().should.deep.equal(seeded);
+            controller._currentUrl.should.equal('https://example.com/app');
+        });
+
+        it('should return a copy from getConversationMemory (callers cannot mutate internal state)', function () {
+            const provider = createFakeProvider();
+            const controller = new AssistantController({
+                createProvider: function () { return provider; },
+                conversationStore: createFakeConversationStore(),
+                conversationMemory: [{ role: 'user', content: 'x' }]
+            });
+
+            const copy = controller.getConversationMemory();
+            copy.push({ role: 'user', content: 'mutated' });
+            controller.getConversationMemory().should.have.length(1);
+        });
+    });
+
     describe('streaming failure recovery', function () {
         it('should surface a streaming-failed capability state and clear the thinking state when the provider throws mid-stream', function () {
             const harness = createController();

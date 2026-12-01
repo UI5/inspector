@@ -31,7 +31,9 @@ function AssistantController({
     conversationStore = new ConversationStore(),
     getAppInfo = () => null,
     getConsoleErrors = () => [],
-    clearConsoleErrors = () => {}
+    clearConsoleErrors = () => {},
+    currentUrl = null,
+    conversationMemory = null
 } = {}) {
     this._promptBuilder = promptBuilder;
     this._provider = createProvider(providerName, providerConfig);
@@ -43,8 +45,10 @@ function AssistantController({
     this._capabilityState = { status: 'unavailable', message: 'Checking model status...', progress: 0 };
     this._lastReadyMessage = 'Ready';
     this._listeners = {};
-    this._currentUrl = null;
-    this._conversationMemory = [];
+    // Seedable so a provider hot-swap can carry the existing conversation into the new controller
+    // without reloading from storage (which would wipe unpersisted turns from the transcript).
+    this._currentUrl = currentUrl;
+    this._conversationMemory = conversationMemory || [];
     this._inspectionContext = null;
     this._isStreaming = false;
     this._abortController = null;
@@ -112,6 +116,28 @@ AssistantController.prototype.initialize = function () {
     }, (err) => {
         this._setCapabilityState('unavailable', err && err.message ? err.message : 'Local AI is unavailable', 0);
     });
+};
+
+/**
+ * Re-check provider availability and update the capability banner WITHOUT loading conversation
+ * memory. Used on a provider hot-swap, where the conversation is carried over in-memory and must
+ * not be reloaded from storage (a reload would emit `conversation-loaded` and reset the transcript,
+ * discarding turns that were never persisted).
+ * @returns {Promise<void>}
+ */
+AssistantController.prototype.refreshCapability = function () {
+    return this._provider.checkAvailability().then((capability) => {
+        this._setCapabilityState(capability.status, capability.message, 0);
+    }, (err) => {
+        this._setCapabilityState('unavailable', err && err.message ? err.message : 'Local AI is unavailable', 0);
+    });
+};
+
+/**
+ * @returns {Array<{role: string, content: string}>} A copy of the current conversation memory.
+ */
+AssistantController.prototype.getConversationMemory = function () {
+    return this._conversationMemory.slice();
 };
 
 /**

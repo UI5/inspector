@@ -10,8 +10,8 @@ const FAKE_PROVIDERS = {
     'openai': {
         displayName: 'OpenAI-compatible',
         configSchema: [
-            { key: 'baseUrl', label: 'Base URL', type: 'text', required: true },
-            { key: 'apiKey', label: 'API Key', type: 'password', required: true },
+            { key: 'baseUrl', label: 'Base URL', type: 'text', required: true, placeholder: 'http://host/openai/v1', hint: 'Include the openai/v1 prefix' },
+            { key: 'apiKey', label: 'API Key', type: 'password', required: true, placeholder: '' },
             { key: 'model', label: 'Model', type: 'text', required: true }
         ]
     }
@@ -90,6 +90,73 @@ describe('AIProviderSettings', function () {
         it('should render text fields as type="text"', function () {
             settings.open('openai', {});
             document.getElementById('ai-field-baseUrl').type.should.equal('text');
+        });
+
+        it('should use the schema placeholder when present instead of the label', function () {
+            settings.open('openai', {});
+            document.getElementById('ai-field-baseUrl').getAttribute('placeholder').should.equal('http://host/openai/v1');
+        });
+
+        it('should fall back to the label as placeholder when the schema has none', function () {
+            settings.open('openai', {});
+            document.getElementById('ai-field-model').getAttribute('placeholder').should.equal('Model');
+        });
+
+        it('should render a hint element wired via aria-describedby for fields that define one', function () {
+            settings.open('openai', {});
+            const hint = document.getElementById('ai-hint-baseUrl');
+            hint.should.exist;
+            hint.classList.contains('settings-hint').should.equal(true);
+            hint.textContent.should.contain('openai/v1');
+            document.getElementById('ai-field-baseUrl').getAttribute('aria-describedby').should.equal('ai-hint-baseUrl');
+        });
+
+        it('should not render a hint for fields without one', function () {
+            settings.open('openai', {});
+            (document.getElementById('ai-hint-model') === null).should.be.true;
+            (document.getElementById('ai-field-model').getAttribute('aria-describedby') === null).should.be.true;
+        });
+    });
+
+    describe('Tab-to-accept placeholder', function () {
+        function pressTab(input, shiftKey) {
+            const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: !!shiftKey, bubbles: true, cancelable: true });
+            input.dispatchEvent(event);
+            return event;
+        }
+
+        it('should fill an empty field with its placeholder on Tab and prevent focus from moving', function () {
+            settings.open('openai', {});
+            const baseUrl = document.getElementById('ai-field-baseUrl');
+            const event = pressTab(baseUrl, false);
+            baseUrl.value.should.equal('http://host/openai/v1');
+            event.defaultPrevented.should.equal(true);
+        });
+
+        it('should not overwrite a non-empty field on Tab (focus moves normally)', function () {
+            settings.open('openai', {});
+            const baseUrl = document.getElementById('ai-field-baseUrl');
+            baseUrl.value = 'http://already/typed';
+            const event = pressTab(baseUrl, false);
+            baseUrl.value.should.equal('http://already/typed');
+            event.defaultPrevented.should.equal(false);
+        });
+
+        it('should not fill on Shift+Tab', function () {
+            settings.open('openai', {});
+            const baseUrl = document.getElementById('ai-field-baseUrl');
+            const event = pressTab(baseUrl, true);
+            baseUrl.value.should.equal('');
+            event.defaultPrevented.should.equal(false);
+        });
+
+        it('should not fill a field whose placeholder is explicitly empty (API Key)', function () {
+            settings.open('openai', {});
+            const apiKey = document.getElementById('ai-field-apiKey');
+            apiKey.getAttribute('placeholder').should.equal('');
+            const event = pressTab(apiKey, false);
+            apiKey.value.should.equal('');
+            event.defaultPrevented.should.equal(false);
         });
     });
 

@@ -86,6 +86,9 @@ AIProviderSettings.prototype._renderFields = function (providerName, prefill) {
         const inputType = field.type === 'password' ? 'password' : 'text';
         const value = values[field.key] !== undefined ? String(values[field.key]) : '';
         const escapedValue = value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+        const placeholder = field.placeholder !== undefined ? field.placeholder : field.label;
+        const hintHtml = field.hint ? `<small class="settings-hint" id="ai-hint-${field.key}">${field.hint}</small>` : '';
+        const describedBy = field.hint ? ` aria-describedby="ai-hint-${field.key}"` : '';
         return `
             <div class="settings-field">
                 <label class="settings-label" for="ai-field-${field.key}">${field.label}${field.required ? ' *' : ''}</label>
@@ -95,10 +98,11 @@ AIProviderSettings.prototype._renderFields = function (providerName, prefill) {
                     id="ai-field-${field.key}"
                     data-key="${field.key}"
                     value="${escapedValue}"
-                    placeholder="${field.label}"
-                    aria-label="${field.label}"
+                    placeholder="${placeholder}"
+                    aria-label="${field.label}"${describedBy}
                     ${field.required ? 'required' : ''}
                 />
+                ${hintHtml}
             </div>
         `;
     }).join('');
@@ -141,6 +145,22 @@ AIProviderSettings.prototype._attachListeners = function () {
         }
     };
     document.addEventListener('keydown', this._onEscape);
+
+    // Tab-to-accept the placeholder: in an empty field with a non-empty placeholder, plain Tab
+    // fills the input with the placeholder text instead of moving focus, so the suggested value
+    // (e.g. the Base URL shape) can be taken as-is and then edited. A second Tab (field now
+    // non-empty) moves focus normally. Shift+Tab and fields with no placeholder are untouched.
+    this._fieldsContainer.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || e.shiftKey) {
+            return;
+        }
+        const input = e.target;
+        if (input && input.classList && input.classList.contains('settings-input') &&
+            input.value === '' && input.placeholder) {
+            input.value = input.placeholder;
+            e.preventDefault();
+        }
+    });
 };
 
 /**

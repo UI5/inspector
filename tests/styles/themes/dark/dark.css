@@ -2099,6 +2099,13 @@ elements-registry-master-view:not([show-filtered-elements]) .selected ::selectio
   border-color: #C98730;
   box-shadow: 0 0 0 2px rgba(201, 135, 48, 0.1);
 }
+.ai-settings-dialog .settings-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #949494;
+}
 .ai-settings-dialog .settings-buttons {
   display: flex;
   gap: 8px;
