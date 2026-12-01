@@ -133,6 +133,17 @@ describe('AssistantTranscript', function () {
             container.querySelector('.copy-response-button').should.exist;
         });
 
+        it('should remove the whole assistant bubble (and its loading indicator) on discard(), so a failed turn leaves no lingering busy indicator', function () {
+            const handle = transcript.beginAssistantTurn();
+            container.querySelector('.loading-indicator').should.exist;
+            container.querySelector('.message-assistant').should.exist;
+
+            handle.discard();
+
+            (container.querySelector('.loading-indicator') === null).should.be.true;
+            (container.querySelector('.message-assistant') === null).should.be.true;
+        });
+
         it('should buffer streaming chunks behind a debounce timer so a noisy stream does not thrash markdown rendering on every token', function (done) {
             const handle = transcript.beginAssistantTurn();
 

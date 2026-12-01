@@ -1,6 +1,27 @@
 'use strict';
 
 const AIChat = require('../../../app/scripts/modules/ui/AIChat.js');
+const ProviderSettingsStore = require('../../../app/scripts/modules/ai/ProviderSettingsStore.js');
+
+function createFakeStorage() {
+    const data = {};
+    return {
+        get: function (keys, callback) {
+            const result = {};
+            keys.forEach(function (key) {
+                if (Object.prototype.hasOwnProperty.call(data, key)) {
+                    result[key] = data[key];
+                }
+            });
+            callback(result);
+        },
+        set: function (items, callback) {
+            Object.keys(items).forEach(function (key) { data[key] = items[key]; });
+            callback();
+        },
+        data: data
+    };
+}
 
 /**
  * Fake {@link AssistantController}. Records event registrations and exposes `fire` to dispatch
@@ -23,11 +44,14 @@ function createFakeController() {
             (listeners[event] || []).forEach(function (h) { h(payload); });
         },
         initialize: function () { return Promise.resolve(); },
+        refreshCapability: function () { this.refreshCalls = (this.refreshCalls || 0) + 1; return Promise.resolve(); },
+        getConversationMemory: function () { return (this._memory || []).slice(); },
         getUsageInfo: function () { return Promise.resolve(null); },
         updateInspectionContext: function () {},
-        setUrl: function () {},
+        setUrl: function (url) { this.setUrlCalls = (this.setUrlCalls || []); this.setUrlCalls.push(url); },
         downloadModel: function () { return Promise.resolve(); },
         sendUserMessage: function () { return Promise.resolve(); },
+        cancelStreaming: function () { this.cancelStreamingCalls = (this.cancelStreamingCalls || 0) + 1; },
         clearConversation: function () { return Promise.resolve(); },
         destroy: function () {}
     };
@@ -46,7 +70,8 @@ function createFakeTranscript() {
     const calls = [];
     const streamingHandle = {
         streamChunk: function (chunk) { calls.push({type: 'streamChunk', chunk: chunk}); },
-        finalize: function (content) { calls.push({type: 'finalize', content: content}); }
+        finalize: function (content) { calls.push({type: 'finalize', content: content}); },
+        discard: function () { calls.push({type: 'discard'}); }
     };
     return {
         calls: calls,
@@ -206,6 +231,76 @@ describe('AIChat', function () {
             slot.should.exist;
             slot.hasAttribute('hidden').should.be.false;
             slot.textContent.should.contain('boom');
+        });
+
+        it('should discard the pending assistant bubble on failure so the busy indicator stops', function () {
+            const input = document.getElementById('ai-input');
+            input.value = 'q';
+            input.dispatchEvent(new Event('input'));
+            document.getElementById('ai-send-button').click();
+
+            fakeController.fire('stream-failed', new Error('boom'));
+
+            const discards = fakeTranscript.calls.filter(function (c) { return c.type === 'discard'; });
+            discards.length.should.equal(1);
+        });
+    });
+
+    describe('Stop button', function () {
+        function startStreaming() {
+            const input = document.getElementById('ai-input');
+            input.value = 'q';
+            input.dispatchEvent(new Event('input'));
+            document.getElementById('ai-send-button').click();
+        }
+
+        it('should hide the Stop button and show Send while idle', function () {
+            document.getElementById('ai-stop-button').hidden.should.equal(true);
+            document.getElementById('ai-send-button').hidden.should.equal(false);
+        });
+
+        it('should reveal the Stop button and hide Send while streaming', function () {
+            startStreaming();
+            document.getElementById('ai-stop-button').hidden.should.equal(false);
+            document.getElementById('ai-stop-button').disabled.should.equal(false);
+            document.getElementById('ai-send-button').hidden.should.equal(true);
+        });
+
+        it('should call controller.cancelStreaming and disable itself when clicked', function () {
+            startStreaming();
+            const stopButton = document.getElementById('ai-stop-button');
+            stopButton.click();
+            (fakeController.cancelStreamingCalls || 0).should.equal(1);
+            stopButton.disabled.should.equal(true);
+        });
+
+        it('should finalize the partial answer and restore Send on stream-aborted, with no error shown', function () {
+            startStreaming();
+            fakeController.fire('stream-chunk', 'partial ');
+            fakeController.fire('stream-aborted', {content: 'partial answer'});
+
+            const finalizeCalls = fakeTranscript.calls.filter(function (c) { return c.type === 'finalize'; });
+            finalizeCalls.length.should.equal(1);
+            finalizeCalls[0].content.should.equal('partial answer');
+
+            document.getElementById('ai-stop-button').hidden.should.equal(true);
+            document.getElementById('ai-send-button').hidden.should.equal(false);
+
+            document.getElementById('ai-error-slot').hasAttribute('hidden').should.be.true;
+        });
+
+        it('should hide the Stop button again after stream-complete', function () {
+            startStreaming();
+            fakeController.fire('stream-complete', {content: 'done'});
+            document.getElementById('ai-stop-button').hidden.should.equal(true);
+            document.getElementById('ai-send-button').hidden.should.equal(false);
+        });
+
+        it('should hide the Stop button again after stream-failed', function () {
+            startStreaming();
+            fakeController.fire('stream-failed', new Error('boom'));
+            document.getElementById('ai-stop-button').hidden.should.equal(true);
+            document.getElementById('ai-send-button').hidden.should.equal(false);
         });
     });
 
@@ -697,6 +792,112 @@ describe('AIChat', function () {
                 const counter = document.getElementById('ai-token-counter');
                 counter.hasAttribute('hidden').should.be.false;
                 counter.textContent.should.contain('100');
+            });
+        });
+    });
+
+    describe('Settings button', function () {
+        it('should render a gear button for provider settings in the status banner', function () {
+            document.getElementById('ai-settings-button').should.exist;
+        });
+
+        it('should open the provider settings modal when the settings button is clicked', function () {
+            document.getElementById('ai-settings-button').click();
+            const dialog = document.getElementById('ai-settings-dialog');
+            dialog.should.exist;
+            dialog.style.display.should.equal('flex');
+        });
+    });
+
+    describe('Provider hot-swap via _applyProviderSettings()', function () {
+        it('should save new settings and swap the controller', function () {
+            const fakeStorage = createFakeStorage();
+            const store = new ProviderSettingsStore({ storage: fakeStorage });
+            aiChat._settingsStore = store;
+
+            const newFakeController = createFakeController();
+            let swappedName;
+            let swappedConfig;
+            aiChat._createController = function (name, config) {
+                swappedName = name;
+                swappedConfig = config;
+                return newFakeController;
+            };
+
+            aiChat._applyProviderSettings('openai', { baseUrl: 'http://localhost:6655', apiKey: 'k', model: 'gpt-4o' });
+
+            return new Promise(function (resolve) { setTimeout(resolve, 20); }).then(function () {
+                aiChat._providerName.should.equal('openai');
+                aiChat._providerConfig.should.deep.equal({ baseUrl: 'http://localhost:6655', apiKey: 'k', model: 'gpt-4o' });
+                aiChat._controller.should.equal(newFakeController);
+                swappedName.should.equal('openai');
+                swappedConfig.should.deep.equal({ baseUrl: 'http://localhost:6655', apiKey: 'k', model: 'gpt-4o' });
+                fakeStorage.data.aiProviderSettings.providerName.should.equal('openai');
+            });
+        });
+
+        it('should preserve the conversation on provider change: carry url + memory into the new controller, refresh capability, and never reset the transcript', function () {
+            aiChat.setUrl('https://example.com/app');
+            // Existing conversation lives on the old controller (the beforeEach fake).
+            fakeController._memory = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'yo' }];
+
+            const newFakeController = createFakeController();
+            let seedArg;
+            aiChat._createController = function (name, config, seed) {
+                seedArg = seed;
+                return newFakeController;
+            };
+
+            const resetsBefore = fakeTranscript.calls.filter(function (c) { return c.type === 'reset'; }).length;
+
+            aiChat._applyProviderSettings('openai', { baseUrl: 'http://x/openai/v1', apiKey: 'k', model: 'm' });
+
+            return new Promise(function (resolve) { setTimeout(resolve, 20); }).then(function () {
+                // Conversation carried into the new controller, not reloaded from storage.
+                seedArg.currentUrl.should.equal('https://example.com/app');
+                seedArg.conversationMemory.should.deep.equal([{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'yo' }]);
+                // Capability refreshed (no memory reload), and the transcript was never reset.
+                (newFakeController.refreshCalls || 0).should.be.above(0);
+                const resetsAfter = fakeTranscript.calls.filter(function (c) { return c.type === 'reset'; }).length;
+                resetsAfter.should.equal(resetsBefore);
+            });
+        });
+
+        it('should load persisted settings from storage and apply them when no controller is injected', function () {
+            const fakeStorage = createFakeStorage();
+            fakeStorage.data.aiProviderSettings = {
+                providerName: 'openai',
+                providerConfig: { baseUrl: 'http://x', apiKey: 'secret', model: 'gpt-4o' }
+            };
+            const store = new ProviderSettingsStore({ storage: fakeStorage });
+
+            const fakeCtrl = createFakeController();
+            const fakeTranscript2 = createFakeTranscript();
+            fixtures.innerHTML += '<div id="ai-chat-settings-test"></div>';
+
+            let capturedName;
+            let capturedConfig;
+
+            const chat = new AIChat('ai-chat-settings-test', {
+                settingsStore: store,
+                transcriptFactory: function (host, options) {
+                    if (options && typeof options.onCopyFailed === 'function') {
+                        fakeTranscript2.onCopyFailed = options.onCopyFailed;
+                    }
+                    return fakeTranscript2;
+                }
+            });
+
+            // Override _createController so the real AssistantController is never constructed.
+            chat._createController = function (name, config) {
+                capturedName = name;
+                capturedConfig = config;
+                return fakeCtrl;
+            };
+
+            return new Promise(function (resolve) { setTimeout(resolve, 20); }).then(function () {
+                capturedName.should.equal('openai');
+                capturedConfig.should.deep.equal({ baseUrl: 'http://x', apiKey: 'secret', model: 'gpt-4o' });
             });
         });
     });

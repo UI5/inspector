@@ -493,6 +493,32 @@
     }
 }
 
+.ai-stop-button {
+    padding: 10px 20px;
+    background-color: @red-dark;
+    color: @white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 0.2s;
+
+    &[hidden] {
+        display: none;
+    }
+
+    &:hover:not(:disabled) {
+        background-color: darken(@red-dark, 10%);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
 .input-footer {
     display: flex;
     justify-content: space-between;

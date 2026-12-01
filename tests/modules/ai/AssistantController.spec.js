@@ -17,6 +17,7 @@ function createFakeProvider() {
         downloadProgressValues: [],
 
         messagesByCall: [],
+        optionsByCall: [],
         destroyed: 0,
         pendingStreamControllers: [],
         sendMessageError: null,
@@ -39,12 +40,13 @@ function createFakeProvider() {
 
         sendMessage: function (messages, options) {
             fake.messagesByCall.push(messages);
+            const opts = options || {};
+            fake.optionsByCall.push(opts);
 
             if (fake.sendMessageError) {
                 return Promise.reject(fake.sendMessageError);
             }
 
-            const opts = options || {};
             let resolveFn = null;
             let rejectFn = null;
             const promise = new Promise(function (resolve, reject) {
@@ -53,7 +55,16 @@ function createFakeProvider() {
             });
 
             let fullText = '';
+            // Mirror the real providers: a user-initiated abort rejects with a tagged AbortError.
+            if (opts.signal) {
+                opts.signal.addEventListener('abort', function () {
+                    const err = new Error('Aborted');
+                    err.name = 'AbortError';
+                    rejectFn(err);
+                });
+            }
             const controller = {
+                signal: opts.signal,
                 emitChunk: function (text) {
                     fullText += text;
                     if (typeof opts.onChunk === 'function') {
@@ -148,6 +159,9 @@ function createController(overrides) {
     });
     controller.on('stream-failed', function (err) {
         events.push({ type: 'stream-failed', err: err });
+    });
+    controller.on('stream-aborted', function (payload) {
+        events.push({ type: 'stream-aborted', payload: payload });
     });
     controller.on('conversation-cleared', function () {
         events.push({ type: 'conversation-cleared' });
@@ -382,6 +396,114 @@ describe('AssistantController', function () {
                     secondCall[3].should.deep.equal({ role: 'user', content: 'Q2' });
                 });
             });
+        });
+    });
+
+    describe('#sendUserMessage() — cancellation', function () {
+        it('should pass an AbortSignal to the provider on every send', function () {
+            const harness = createController();
+
+            return initializedReady(harness).then(function () {
+                const sendPromise = harness.controller.sendUserMessage('Q');
+                return awaitStreamController(harness.provider).then(function (streamCtrl) {
+                    harness.provider.optionsByCall.should.have.length(1);
+                    const opts = harness.provider.optionsByCall[0];
+                    should.exist(opts.signal);
+                    opts.signal.aborted.should.equal(false);
+                    streamCtrl.emitComplete();
+                    return sendPromise;
+                });
+            });
+        });
+
+        it('should abort the in-flight send and emit stream-aborted (not stream-failed) with the partial content', function () {
+            const harness = createController();
+
+            return initializedReady(harness).then(function () {
+                const sendPromise = harness.controller.sendUserMessage('Q');
+                return awaitStreamController(harness.provider).then(function (streamCtrl) {
+                    streamCtrl.emitChunk('partial ');
+                    streamCtrl.emitChunk('answer');
+                    harness.controller.cancelStreaming();
+                    return sendPromise;
+                }).then(function (result) {
+                    result.aborted.should.equal(true);
+                    result.content.should.equal('partial answer');
+
+                    const aborted = harness.events.filter(function (e) { return e.type === 'stream-aborted'; });
+                    aborted.should.have.length(1);
+                    aborted[0].payload.content.should.equal('partial answer');
+
+                    const failed = harness.events.filter(function (e) { return e.type === 'stream-failed'; });
+                    failed.should.have.length(0);
+                });
+            });
+        });
+
+        it('should return to ready and not persist the aborted turn', function () {
+            const harness = createController();
+
+            return initializedReady(harness).then(function () {
+                const sendPromise = harness.controller.sendUserMessage('Q');
+                return awaitStreamController(harness.provider).then(function (streamCtrl) {
+                    streamCtrl.emitChunk('half');
+                    harness.controller.cancelStreaming();
+                    return sendPromise;
+                }).then(function () {
+                    harness.controller._capabilityState.status.should.equal('ready');
+                    harness.controller._isStreaming.should.equal(false);
+                    harness.conversationStore.appended.should.have.length(0);
+                });
+            });
+        });
+
+        it('should be a no-op when nothing is streaming', function () {
+            const harness = createController();
+
+            return initializedReady(harness).then(function () {
+                (function () { harness.controller.cancelStreaming(); }).should.not.throw();
+                harness.controller._isStreaming.should.equal(false);
+            });
+        });
+    });
+
+    describe('#refreshCapability() and conversation seeding (provider hot-swap support)', function () {
+        it('should update the capability banner without loading memory or emitting conversation-loaded', function () {
+            const harness = createController();
+            harness.provider.availabilityResult = { status: 'ready', message: 'ready now' };
+
+            return harness.controller.refreshCapability().then(function () {
+                harness.controller._capabilityState.status.should.equal('ready');
+                const loaded = harness.events.filter(function (e) { return e.type === 'conversation-loaded'; });
+                loaded.should.have.length(0);
+            });
+        });
+
+        it('should seed currentUrl and conversation memory from constructor options', function () {
+            const provider = createFakeProvider();
+            const seeded = [{ role: 'user', content: 'carried' }, { role: 'assistant', content: 'over' }];
+            const controller = new AssistantController({
+                createProvider: function () { return provider; },
+                conversationStore: createFakeConversationStore(),
+                currentUrl: 'https://example.com/app',
+                conversationMemory: seeded
+            });
+
+            controller.getConversationMemory().should.deep.equal(seeded);
+            controller._currentUrl.should.equal('https://example.com/app');
+        });
+
+        it('should return a copy from getConversationMemory (callers cannot mutate internal state)', function () {
+            const provider = createFakeProvider();
+            const controller = new AssistantController({
+                createProvider: function () { return provider; },
+                conversationStore: createFakeConversationStore(),
+                conversationMemory: [{ role: 'user', content: 'x' }]
+            });
+
+            const copy = controller.getConversationMemory();
+            copy.push({ role: 'user', content: 'mutated' });
+            controller.getConversationMemory().should.have.length(1);
         });
     });
 
