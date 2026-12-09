@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/UI5/inspector/compare/v1.11.0...v1.11.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* release bundled dependency and maintenance updates ([#415](https://github.com/UI5/inspector/issues/415)) ([e1121f6](https://github.com/UI5/inspector/commit/e1121f672ef29109d7088437abccae0d759e9922))
+
 ## [1.11.0](https://github.com/UI5/inspector/compare/v1.10.0...v1.11.0) (2026-10-26)
 
 
