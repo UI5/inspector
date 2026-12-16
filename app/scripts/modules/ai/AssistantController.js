@@ -31,7 +31,9 @@ function AssistantController({
     conversationStore = new ConversationStore(),
     getAppInfo = () => null,
     getConsoleErrors = () => [],
-    clearConsoleErrors = () => {}
+    clearConsoleErrors = () => {},
+    currentUrl = null,
+    conversationMemory = null
 } = {}) {
     this._promptBuilder = promptBuilder;
     this._provider = createProvider(providerName, providerConfig);
@@ -43,17 +45,20 @@ function AssistantController({
     this._capabilityState = { status: 'unavailable', message: 'Checking model status...', progress: 0 };
     this._lastReadyMessage = 'Ready';
     this._listeners = {};
-    this._currentUrl = null;
-    this._conversationMemory = [];
+    // Seedable so a provider hot-swap can carry the existing conversation into the new controller
+    // without reloading from storage (which would wipe unpersisted turns from the transcript).
+    this._currentUrl = currentUrl;
+    this._conversationMemory = conversationMemory || [];
     this._inspectionContext = null;
     this._isStreaming = false;
+    this._abortController = null;
 }
 
 /**
  * Register a listener.
  *
  * Events: `capability-state-changed`, `conversation-loaded`, `stream-chunk`, `stream-complete`,
- * `stream-failed`, `conversation-cleared`, `inspection-context-cleared`.
+ * `stream-failed`, `stream-aborted`, `conversation-cleared`, `inspection-context-cleared`.
  *
  * @param {string} event
  * @param {Function} handler
@@ -114,6 +119,28 @@ AssistantController.prototype.initialize = function () {
 };
 
 /**
+ * Re-check provider availability and update the capability banner WITHOUT loading conversation
+ * memory. Used on a provider hot-swap, where the conversation is carried over in-memory and must
+ * not be reloaded from storage (a reload would emit `conversation-loaded` and reset the transcript,
+ * discarding turns that were never persisted).
+ * @returns {Promise<void>}
+ */
+AssistantController.prototype.refreshCapability = function () {
+    return this._provider.checkAvailability().then((capability) => {
+        this._setCapabilityState(capability.status, capability.message, 0);
+    }, (err) => {
+        this._setCapabilityState('unavailable', err && err.message ? err.message : 'Local AI is unavailable', 0);
+    });
+};
+
+/**
+ * @returns {Array<{role: string, content: string}>} A copy of the current conversation memory.
+ */
+AssistantController.prototype.getConversationMemory = function () {
+    return this._conversationMemory.slice();
+};
+
+/**
  * Call the injected `getConsoleErrors`. A missing or throwing accessor returns [] so a broken
  * wiring doesn't break the send.
  * @private
@@ -146,12 +173,15 @@ AssistantController.prototype.sendUserMessage = function (userMessage) {
     });
 
     this._isStreaming = true;
+    this._abortController = new AbortController();
 
+    let partial = '';
     const onChunk = (textDelta) => {
+        partial += textDelta;
         this._emit('stream-chunk', textDelta);
     };
 
-    return this._provider.sendMessage(messages, { onChunk: onChunk }).then((fullText) => {
+    return this._provider.sendMessage(messages, { onChunk: onChunk, signal: this._abortController.signal }).then((fullText) => {
         return this._conversationStore.append(this._currentUrl, {
             role: 'user',
             content: userMessage
@@ -164,6 +194,7 @@ AssistantController.prototype.sendUserMessage = function (userMessage) {
             this._conversationMemory.push({ role: 'user', content: userMessage });
             this._conversationMemory.push({ role: 'assistant', content: fullText });
             this._isStreaming = false;
+            this._abortController = null;
             if (this._capabilityState.status === 'streaming-failed') {
                 this._setCapabilityState('ready', this._lastReadyMessage, 0);
             }
@@ -172,10 +203,30 @@ AssistantController.prototype.sendUserMessage = function (userMessage) {
         });
     }, (err) => {
         this._isStreaming = false;
+        this._abortController = null;
+
+        // A user-initiated stop is not a failure: keep whatever streamed, return to ready, and
+        // do not persist the aborted turn. Both providers tag aborts as `AbortError`.
+        if (err && err.name === 'AbortError') {
+            this._setCapabilityState('ready', this._lastReadyMessage, 0);
+            this._emit('stream-aborted', { content: partial });
+            return { content: partial, aborted: true };
+        }
+
         this._setCapabilityState('streaming-failed', err && err.message ? err.message : 'Streaming failed', 0);
         this._emit('stream-failed', err);
         throw err;
     });
+};
+
+/**
+ * Abort an in-flight `sendUserMessage`. No-op when nothing is streaming. The provider rejects with
+ * an `AbortError`, which `sendUserMessage` turns into a `stream-aborted` event (not `stream-failed`).
+ */
+AssistantController.prototype.cancelStreaming = function () {
+    if (this._isStreaming && this._abortController) {
+        this._abortController.abort();
+    }
 };
 
 /**
@@ -283,6 +334,7 @@ AssistantController.prototype.getUsageInfo = function () {
 };
 
 AssistantController.prototype.destroy = function () {
+    this.cancelStreaming();
     this._provider.destroy();
     this._listeners = {};
 };

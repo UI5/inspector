@@ -67,7 +67,15 @@ OpenAIProvider.prototype.checkAvailability = function () {
     if (this._baseUrl && this._apiKey && this._model) {
         return Promise.resolve({ status: 'ready', message: 'OpenAI-compatible (' + this._model + ') ready' });
     }
-    return Promise.resolve({ status: 'unavailable', message: 'not configured' });
+    const missing = [];
+    if (!this._baseUrl) { missing.push('Base URL'); }
+    if (!this._apiKey) { missing.push('API key'); }
+    if (!this._model) { missing.push('model'); }
+    return Promise.resolve({
+        status: 'unavailable',
+        message: 'OpenAI-compatible provider not configured. Open the settings (gear icon) and enter: ' +
+            missing.join(', ') + '.'
+    });
 };
 
 /**

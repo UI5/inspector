@@ -127,6 +127,20 @@ AssistantTranscript.prototype.beginAssistantTurn = function () {
             }
 
             // Do not scroll on finalize. The debounced chunk render already scrolled. Skipping here means a developer who scrolled up to read an earlier turn is not yanked to the bottom on stream completion.
+        },
+        discard: () => {
+            // Abandon the turn: stop the pending render and remove the placeholder bubble (with its
+            // "Thinking" loading indicator) from the DOM. Used when a send fails so the busy
+            // indicator does not linger after the error is surfaced elsewhere.
+            if (debounceTimer) {
+                clearTimeout(debounceTimer);
+                debounceTimer = null;
+            }
+            pendingText = null;
+            buffer = '';
+            if (messageElement && messageElement.parentNode) {
+                messageElement.parentNode.removeChild(messageElement);
+            }
         }
     };
 };
