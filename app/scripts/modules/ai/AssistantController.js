@@ -151,7 +151,13 @@ AssistantController.prototype.sendUserMessage = function (userMessage) {
         role: 'user',
         content: userMessage
     }).then(() => {
-        return this._provider.sendMessage(messages, { onChunk: onChunk });
+        return this._provider.sendMessage(messages, { onChunk: onChunk }).then(null, (err) => {
+            this._isStreaming = false;
+            this._conversationMemory.push({ role: 'user', content: userMessage });
+            this._setCapabilityState('streaming-failed', err && err.message ? err.message : 'Streaming failed', 0);
+            this._emit('stream-failed', err);
+            throw err;
+        });
     }).then((fullText) => {
         return this._conversationStore.append(this._currentUrl, {
             role: 'assistant',
@@ -166,12 +172,6 @@ AssistantController.prototype.sendUserMessage = function (userMessage) {
             this._emit('stream-complete', { content: fullText });
             return { content: fullText };
         });
-    }, (err) => {
-        this._isStreaming = false;
-        this._conversationMemory.push({ role: 'user', content: userMessage });
-        this._setCapabilityState('streaming-failed', err && err.message ? err.message : 'Streaming failed', 0);
-        this._emit('stream-failed', err);
-        throw err;
     });
 };
 
