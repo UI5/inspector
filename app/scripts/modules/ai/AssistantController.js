@@ -128,9 +128,6 @@ AssistantController.prototype._safeGetConsoleErrors = function () {
  * Send a user message: build the full messages array, stream the response via the provider,
  * persist both turns, and emit stream events. The current Inspection Context is injected.
  *
- * Note: GeminiNanoProvider supports an AbortSignal option for cancellation, but no cancel button
- * is wired in the UI yet — that is a follow-up.
- *
  * @param {string} userMessage
  * @returns {Promise<{content: string}>}
  */
