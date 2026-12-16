@@ -89,6 +89,26 @@
         }
     }
 
+    .settings-password-row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .settings-eye {
+        border: 1px solid @border-gray-lighter;
+        border-radius: 4px;
+        background-color: @bg-white;
+        cursor: pointer;
+        padding: 6px 8px;
+        font-size: 14px;
+        line-height: 1;
+
+        &[aria-pressed="true"] {
+            border-color: @lighter-blue;
+        }
+    }
+
     .settings-hint {
         display: block;
         margin-top: 4px;

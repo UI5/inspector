@@ -102,6 +102,7 @@ describe('AIChat', function () {
         aiChat = new AIChat('ai-chat', {
             getAppInfo: function () { return null; },
             controller: fakeController,
+            settingsStore: new ProviderSettingsStore({ localStorage: createFakeStorage() }),
             transcriptFactory: function (host, options) {
                 if (options && typeof options.onCopyFailed === 'function') {
                     fakeTranscript.onCopyFailed = options.onCopyFailed;
@@ -812,7 +813,7 @@ describe('AIChat', function () {
     describe('Provider hot-swap via _applyProviderSettings()', function () {
         it('should save new settings and swap the controller', function () {
             const fakeStorage = createFakeStorage();
-            const store = new ProviderSettingsStore({ storage: fakeStorage });
+            const store = new ProviderSettingsStore({ localStorage: fakeStorage });
             aiChat._settingsStore = store;
 
             const newFakeController = createFakeController();
@@ -864,12 +865,12 @@ describe('AIChat', function () {
         });
 
         it('should load persisted settings from storage and apply them when no controller is injected', function () {
-            const fakeStorage = createFakeStorage();
-            fakeStorage.data.aiProviderSettings = {
+            const localStorage = createFakeStorage();
+            localStorage.data.aiProviderSettings = {
                 providerName: 'openai',
-                providerConfig: { baseUrl: 'http://x', apiKey: 'secret', model: 'gpt-4o' }
+                providerConfig: { baseUrl: 'http://x', model: 'gpt-4o' }
             };
-            const store = new ProviderSettingsStore({ storage: fakeStorage });
+            const store = new ProviderSettingsStore({ localStorage: localStorage });
 
             const fakeCtrl = createFakeController();
             const fakeTranscript2 = createFakeTranscript();
@@ -897,7 +898,7 @@ describe('AIChat', function () {
 
             return new Promise(function (resolve) { setTimeout(resolve, 20); }).then(function () {
                 capturedName.should.equal('openai');
-                capturedConfig.should.deep.equal({ baseUrl: 'http://x', apiKey: 'secret', model: 'gpt-4o' });
+                capturedConfig.should.deep.equal({ baseUrl: 'http://x', model: 'gpt-4o' });
             });
         });
     });

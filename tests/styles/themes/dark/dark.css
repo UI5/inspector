@@ -2099,6 +2099,23 @@ elements-registry-master-view:not([show-filtered-elements]) .selected ::selectio
   border-color: #C98730;
   box-shadow: 0 0 0 2px rgba(201, 135, 48, 0.1);
 }
+.ai-settings-dialog .settings-password-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.ai-settings-dialog .settings-eye {
+  border: 1px solid #d4d4d4;
+  border-radius: 4px;
+  background-color: #252525;
+  cursor: pointer;
+  padding: 6px 8px;
+  font-size: 14px;
+  line-height: 1;
+}
+.ai-settings-dialog .settings-eye[aria-pressed="true"] {
+  border-color: #C98730;
+}
 .ai-settings-dialog .settings-hint {
   display: block;
   margin-top: 4px;

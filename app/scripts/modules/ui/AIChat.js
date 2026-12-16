@@ -70,7 +70,10 @@ AIChat.prototype.init = function () {
     });
     this._providerSettings = new AIProviderSettings('ai-settings-host', {
         providers: PROVIDERS,
-        onSave: (name, config) => { this._applyProviderSettings(name, config); }
+        onSave: (name, config, options) => { this._applyProviderSettings(name, config, options); },
+        onUnlock: (masterPassword) => this._settingsStore.unlock(masterPassword).then((settings) => {
+            return this._swapController(settings.providerName, settings.providerConfig);
+        })
     });
     this._attachEventListeners();
 
@@ -87,6 +90,9 @@ AIChat.prototype.init = function () {
         this._controller = this._createController(this._providerName, this._providerConfig);
         this._attachControllerListeners();
         this._checkModelAvailability();
+        if (settings.locked) {
+            this._providerSettings.openUnlock();
+        }
     });
 };
 
@@ -673,31 +679,37 @@ AIChat.prototype._clearError = function () {
  * @param {string} name
  * @param {Object} config
  */
-AIChat.prototype._applyProviderSettings = function (name, config) {
-    this._settingsStore.save(name, config).then(() => {
-        this._providerName = name;
-        this._providerConfig = config;
+AIChat.prototype._applyProviderSettings = function (name, config, options) {
+    this._settingsStore.save(name, config, options).then(() => this._swapController(name, config));
+};
 
-        const oldController = this._controller;
-        const carriedMemory = oldController ? oldController.getConversationMemory() : [];
+/**
+ * Hot-swap the controller for already-persisted settings (also used after unlocking the vault).
+ * @private
+ */
+AIChat.prototype._swapController = function (name, config) {
+    this._providerName = name;
+    this._providerConfig = config;
 
-        this._controller = this._createController(name, config, {
-            currentUrl: this._currentUrl,
-            conversationMemory: carriedMemory
-        });
+    const oldController = this._controller;
+    const carriedMemory = oldController ? oldController.getConversationMemory() : [];
 
-        this._isStreaming = false;
-        this._streamingHandle = null;
-
-        this._attachControllerListeners();
-        if (oldController) {
-            oldController.destroy();
-        }
-
-        // Capability-only refresh: do not reload memory or reset the transcript, so the existing
-        // conversation is preserved across the provider/config change.
-        return this._controller.refreshCapability();
+    this._controller = this._createController(name, config, {
+        currentUrl: this._currentUrl,
+        conversationMemory: carriedMemory
     });
+
+    this._isStreaming = false;
+    this._streamingHandle = null;
+
+    this._attachControllerListeners();
+    if (oldController) {
+        oldController.destroy();
+    }
+
+    // Capability-only refresh: do not reload memory or reset the transcript, so the existing
+    // conversation is preserved across the provider/config change.
+    return this._controller.refreshCapability();
 };
 
 AIChat.prototype.destroy = function () {

@@ -189,6 +189,38 @@ describe('AIProviderSettings', function () {
         });
     });
 
+    describe('Master password', function () {
+        function remember(pw, repeat) {
+            settings.open('openai', {});
+            const box = document.getElementById('ai-remember-checkbox');
+            box.checked = true;
+            box.dispatchEvent(new Event('change'));
+            document.getElementById('ai-master-password').value = pw;
+            document.getElementById('ai-master-password-confirm').value = repeat;
+            document.getElementById('ai-settings-save').click();
+        }
+
+        it('should not save when the repeated password differs', function () {
+            remember('abc', 'abd');
+            (savedName === undefined || savedName === null).should.be.true;
+            document.getElementById('ai-settings-error').textContent.should.contain('do not match');
+        });
+
+        it('should save when the passwords match', function () {
+            remember('abc', 'abc');
+            savedName.should.equal('openai');
+        });
+
+        it('should toggle visibility of both password fields with the eye button', function () {
+            settings.open('openai', {});
+            document.getElementById('ai-master-eye').click();
+            document.getElementById('ai-master-password').type.should.equal('text');
+            document.getElementById('ai-master-password-confirm').type.should.equal('text');
+            document.getElementById('ai-master-eye').click();
+            document.getElementById('ai-master-password').type.should.equal('password');
+        });
+    });
+
     describe('Save button', function () {
         it('should call onSave with the selected providerName and collected config', function () {
             settings.open('openai', {});
