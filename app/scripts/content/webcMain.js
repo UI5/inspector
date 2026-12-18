@@ -23,9 +23,10 @@
     // Forward messages from the MAIN-world script back to the background.
     document.addEventListener('ui5-communication-with-content-script', function (event) {
         // Only relay allowlisted actions; this CustomEvent can carry any action.
-        if (!event.detail || !utils.isRelayableAction(event.detail.action)) {
+        var detail = utils.getRelayableDetail(event);
+        if (!detail) {
             return;
         }
-        port.postMessage(event.detail);
+        port.postMessage(detail);
     }, false);
 }());
