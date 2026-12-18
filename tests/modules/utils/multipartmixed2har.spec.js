@@ -19,6 +19,23 @@ function createEntry(requestText, responseText) {
     };
 }
 
+function nestedResponse(levels) {
+    let body = 'HTTP/1.1 200 OK\n';
+    for (let i = levels; i > 0; i--) {
+        body = 'Content-Type: multipart/mixed; boundary=b' + i + '\n--b' + i + '\n' + body + '\n--b' + i + '--';
+    }
+    return '--batchresponse_1\n' + body + '\n--batchresponse_1--';
+}
+
+function changesetDepth(part) {
+    let depth = 0;
+    while (part && part.children) {
+        depth++;
+        part = part.children[0];
+    }
+    return depth;
+}
+
 describe('multipartmixed2har', function () {
     describe('extractMultipartEntry', function () {
         it('should keep a malformed sap-messages header as a string', function () {
@@ -62,6 +79,17 @@ describe('multipartmixed2har', function () {
 
             return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
                 childEntries[0].response.headers['sap-messages'].should.deep.equal({code: '1'});
+            });
+        });
+
+        it('should limit how deep nested multipart parts are expanded', function () {
+            const entry = createEntry(
+                '--batch_1\nGET Products HTTP/1.1\n\n--batch_1--',
+                nestedResponse(50)
+            );
+
+            return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
+                changesetDepth(childEntries[0].response).should.equal(multipartmixed2har.MAX_NESTING_DEPTH);
             });
         });
     });
