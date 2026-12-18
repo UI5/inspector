@@ -304,7 +304,17 @@ AssistantTranscript.prototype._applyMarkdownFormatting = function (text) {
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
         .replace(/\b__([^_]+)__\b/g, '<strong>$1</strong>')
         .replace(/(?<!\*)\*(?!\*)([^*<>]+)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
-        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (match, label, url) {
+            // Code placeholders are restored as HTML later, which would break out of the href attribute.
+            if (/___(INLINECODE|CODEBLOCK)_\d+___/.test(url)) {
+                return match;
+            }
+            if (!/^https?:\/\//i.test(url)) {
+                return label;
+            }
+            const href = url.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+        });
 };
 
 AssistantTranscript.prototype._restoreInlineCode = function (text, inlineCode) {
