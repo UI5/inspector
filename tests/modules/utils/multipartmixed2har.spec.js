@@ -1,0 +1,57 @@
+'use strict';
+
+const multipartmixed2har = require('../../../app/scripts/modules/utils/multipartmixed2har.js');
+
+function createEntry(requestText, responseText) {
+    return {
+        request: {
+            postData: {
+                mimeType: 'multipart/mixed; boundary=batch_1',
+                text: requestText
+            }
+        },
+        response: {
+            headers: [{name: 'Content-Type', value: 'multipart/mixed; boundary=batchresponse_1'}]
+        },
+        getContent: function (callback) {
+            callback(responseText);
+        }
+    };
+}
+
+describe('multipartmixed2har', function () {
+    describe('extractMultipartEntry', function () {
+        it('should keep a malformed sap-messages header as a string', function () {
+            const entry = createEntry(
+                '--batch_1\nGET Products HTTP/1.1\n\n--batch_1--',
+                '--batchresponse_1\nHTTP/1.1 200 OK\nsap-messages: {not json\n\n--batchresponse_1--'
+            );
+
+            return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
+                childEntries[0].response.headers['sap-messages'].should.equal('{not json');
+            });
+        });
+
+        it('should keep a malformed sap-messages request header as a string', function () {
+            const entry = createEntry(
+                '--batch_1\nGET Products HTTP/1.1\nsap-messages: [oops\n\n--batch_1--',
+                '--batchresponse_1\nHTTP/1.1 200 OK\n\n--batchresponse_1--'
+            );
+
+            return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
+                childEntries[0].request.headers['sap-messages'].should.equal('[oops');
+            });
+        });
+
+        it('should still parse a valid sap-messages header', function () {
+            const entry = createEntry(
+                '--batch_1\nGET Products HTTP/1.1\n\n--batch_1--',
+                '--batchresponse_1\nHTTP/1.1 200 OK\nsap-messages: {"code":"1"}\n\n--batchresponse_1--'
+            );
+
+            return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
+                childEntries[0].response.headers['sap-messages'].should.deep.equal({code: '1'});
+            });
+        });
+    });
+});
