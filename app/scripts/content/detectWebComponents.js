@@ -21,6 +21,11 @@
 
     // Forward the detection result from the injected detector to the background.
     document.addEventListener('detect-webc-content', function (event) {
-        port.postMessage(event.detail);
+        var detail = event.detail;
+        var action = detail && detail.action;
+        if (action !== 'on-webc-detected' && action !== 'on-webc-not-detected') {
+            return;
+        }
+        port.postMessage(detail);
     }, false);
 }());
