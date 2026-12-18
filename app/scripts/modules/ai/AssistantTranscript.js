@@ -305,7 +305,7 @@ AssistantTranscript.prototype._applyMarkdownFormatting = function (text) {
         .replace(/\b__([^_]+)__\b/g, '<strong>$1</strong>')
         .replace(/(?<!\*)\*(?!\*)([^*<>]+)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
         .replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (match, label, url) {
-            return /^https?:\/\//i.test(url) ? '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
+            return /^https?:\/\//i.test(url) ? '<a href="' + url.replace(/"/g, '&quot;').replace(/'/g, '&#39;') + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
         });
 };
 

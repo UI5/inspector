@@ -115,6 +115,17 @@ describe('AssistantTranscript', function () {
             container.textContent.should.contain('docs');
         });
 
+        it('should keep quotes in a link URL inside the href attribute', function () {
+            const handle = transcript.beginAssistantTurn();
+
+            handle.finalize('See [docs](https://x.test" target="_self" onmouseover="x)');
+
+            const link = container.querySelector('a');
+            link.getAttributeNames().sort().should.deep.equal(['href', 'rel', 'target']);
+            link.getAttribute('target').should.equal('_blank');
+            link.getAttribute('href').should.equal('https://x.test" target="_self" onmouseover="x');
+        });
+
         it('should render a JSON viewer for a fenced ```json block in the final assistant content, so the developer gets the expand/collapse tree, not a raw blob', function () {
             const handle = transcript.beginAssistantTurn();
 
