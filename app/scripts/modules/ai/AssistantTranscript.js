@@ -304,7 +304,9 @@ AssistantTranscript.prototype._applyMarkdownFormatting = function (text) {
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
         .replace(/\b__([^_]+)__\b/g, '<strong>$1</strong>')
         .replace(/(?<!\*)\*(?!\*)([^*<>]+)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
-        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (match, label, url) {
+            return /^https?:\/\//i.test(url) ? '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
+        });
 };
 
 AssistantTranscript.prototype._restoreInlineCode = function (text, inlineCode) {

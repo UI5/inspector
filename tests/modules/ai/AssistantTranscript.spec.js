@@ -98,6 +98,23 @@ describe('AssistantTranscript', function () {
             container.innerHTML.should.contain('<strong>bold</strong>');
         });
 
+        it('should render http(s) markdown links as anchors', function () {
+            const handle = transcript.beginAssistantTurn();
+
+            handle.finalize('See [docs](https://ui5.sap.com)');
+
+            container.querySelector('a').getAttribute('href').should.equal('https://ui5.sap.com');
+        });
+
+        it('should render markdown links with other URL schemes as plain text', function () {
+            const handle = transcript.beginAssistantTurn();
+
+            handle.finalize('See [docs](javascript:alert(1))');
+
+            (container.querySelector('a') === null).should.equal(true);
+            container.textContent.should.contain('docs');
+        });
+
         it('should render a JSON viewer for a fenced ```json block in the final assistant content, so the developer gets the expand/collapse tree, not a raw blob', function () {
             const handle = transcript.beginAssistantTurn();
 
