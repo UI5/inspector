@@ -126,6 +126,15 @@ describe('AssistantTranscript', function () {
             link.getAttribute('href').should.equal('https://x.test" target="_self" onmouseover="x');
         });
 
+        it('should not render a link whose URL contains code', function () {
+            const handle = transcript.beginAssistantTurn();
+
+            handle.finalize('See [docs](https://x.test/`" onmouseover="x`) and [more](https://x.test/\n```\n{"a":1}\n```\n)');
+
+            (container.querySelector('a') === null).should.equal(true);
+            (container.querySelector('[onmouseover]') === null).should.equal(true);
+        });
+
         it('should render a JSON viewer for a fenced ```json block in the final assistant content, so the developer gets the expand/collapse tree, not a raw blob', function () {
             const handle = transcript.beginAssistantTurn();
 
