@@ -120,7 +120,7 @@
                 }
                 chrome.scripting.executeScript({
                     target,
-                    files: [message.file]
+                    files: ['/scripts/content/main.js']
                 });
             });
         },
