@@ -22,9 +22,19 @@ function createEntry(requestText, responseText) {
 function nestedResponse(levels) {
     let body = 'HTTP/1.1 200 OK\n';
     for (let i = levels; i > 0; i--) {
-        body = 'Content-Type: multipart/mixed; boundary=b' + i + '\n--b' + i + '\n' + body + '\n--b' + i + '--';
+        const boundary = 'b' + i + '_';
+        body = 'Content-Type: multipart/mixed; boundary=' + boundary + '\n--' + boundary + '\n' + body + '\n--' + boundary + '--';
     }
     return '--batchresponse_1\n' + body + '\n--batchresponse_1--';
+}
+
+function nestedRequest(levels) {
+    let body = 'GET Products HTTP/1.1\n';
+    for (let i = levels; i > 0; i--) {
+        const boundary = 'changeset_' + i + '_';
+        body = 'Content-Type: multipart/mixed; boundary=' + boundary + '\n--' + boundary + '\n' + body + '\n--' + boundary + '--';
+    }
+    return '--batch_1\n' + body + '\n--batch_1--';
 }
 
 function changesetDepth(part) {
@@ -82,7 +92,7 @@ describe('multipartmixed2har', function () {
             });
         });
 
-        it('should limit how deep nested multipart parts are expanded', function () {
+        it('should limit how deep nested multipart response parts are expanded', function () {
             const entry = createEntry(
                 '--batch_1\nGET Products HTTP/1.1\n\n--batch_1--',
                 nestedResponse(50)
@@ -90,6 +100,17 @@ describe('multipartmixed2har', function () {
 
             return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
                 changesetDepth(childEntries[0].response).should.equal(multipartmixed2har.MAX_NESTING_DEPTH);
+            });
+        });
+
+        it('should limit how deep nested multipart request parts are expanded', function () {
+            const entry = createEntry(
+                nestedRequest(50),
+                '--batchresponse_1\nHTTP/1.1 200 OK\n\n--batchresponse_1--'
+            );
+
+            return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
+                (1 + changesetDepth(childEntries[0].children[0].request)).should.equal(multipartmixed2har.MAX_NESTING_DEPTH);
             });
         });
     });
