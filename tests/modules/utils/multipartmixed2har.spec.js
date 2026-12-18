@@ -43,6 +43,17 @@ describe('multipartmixed2har', function () {
             });
         });
 
+        it('should not fail on a sap-messages header line without a value', function () {
+            const entry = createEntry(
+                '--batch_1\nGET Products HTTP/1.1\n\n--batch_1--',
+                '--batchresponse_1\nHTTP/1.1 200 OK\nsap-messages\n\n--batchresponse_1--'
+            );
+
+            return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
+                childEntries[0].response.status.should.equal(200);
+            });
+        });
+
         it('should still parse a valid sap-messages header', function () {
             const entry = createEntry(
                 '--batch_1\nGET Products HTTP/1.1\n\n--batch_1--',

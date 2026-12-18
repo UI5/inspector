@@ -9,7 +9,10 @@ const unpopularLines = (line) => !(line.includes('application/http') || line ===
  * @param {string} value
  */
 const parseSapMessages = (value) => {
-    value = value.trim(' ');
+    if (typeof value !== 'string') {
+        return value;
+    }
+    value = value.trim();
 
     // Expecting object or array, otherwise use as string
     if (value.startsWith('{') || value.startsWith('[')) {
