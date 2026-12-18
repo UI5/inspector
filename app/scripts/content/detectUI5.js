@@ -30,8 +30,13 @@
      *  Listens for messages from the injected script.
      */
     document.addEventListener('detect-ui5-content', function sendEvent(detectEvent) {
+        var detail = detectEvent.detail;
+        var action = detail && detail.action;
+        if (action !== 'on-ui5-detected' && action !== 'on-ui5-not-detected') {
+            return;
+        }
         // Send the received event detail object to background page
-        port.postMessage(detectEvent.detail);
+        port.postMessage(detail);
 
     }, false);
 }());
