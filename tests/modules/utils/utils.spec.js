@@ -127,6 +127,38 @@ describe('utils', function () {
         });
     });
 
+    describe('#getRelayableDetail()', function () {
+        function eventWithChangingDetail(first, next) {
+            var event = new CustomEvent('ui5-communication-with-content-script');
+            var reads = 0;
+            Object.defineProperty(event, 'detail', {
+                get: function () {
+                    reads++;
+                    return reads === 1 ? first : next;
+                }
+            });
+            return event;
+        }
+
+        it('should return the detail of an allowlisted action', function () {
+            var detail = { action: 'on-control-select' };
+
+            utils.getRelayableDetail(new CustomEvent('x', { detail: detail })).should.equal(detail);
+        });
+
+        it('should return null for other actions or no detail', function () {
+            (utils.getRelayableDetail(new CustomEvent('x', { detail: { action: 'do-control-property-change' } })) === null).should.equal(true);
+            (utils.getRelayableDetail(new CustomEvent('x', { detail: null })) === null).should.equal(true);
+        });
+
+        it('should return the same detail it checked', function () {
+            var checked = { action: 'on-control-select' };
+            var event = eventWithChangingDetail(checked, { action: 'do-control-property-change' });
+
+            utils.getRelayableDetail(event).should.equal(checked);
+        });
+    });
+
     describe('#sendToAll()', function () {
         var originalChrome;
         var sendMessageSpy;

@@ -197,6 +197,18 @@ function _isRelayableAction(action) {
     return PAGE_RELAY_ACTIONS.indexOf(action) !== -1;
 }
 
+/**
+ * Returns the event detail if its action may be relayed, otherwise null.
+ * Reads event.detail once: in a content script, each read returns a new copy of the page object.
+ * @param {CustomEvent} event
+ * @returns {Object|null}
+ * @private
+ */
+function _getRelayableDetail(event) {
+    var detail = event.detail;
+    return detail && _isRelayableAction(detail.action) ? detail : null;
+}
+
 module.exports = {
     formatter: {
         convertUI5TimeStampToHumanReadableFormat: _convertUI5TimeStampToHumanReadableFormat
@@ -207,5 +219,6 @@ module.exports = {
     isObjectEmpty: _isObjectEmpty,
     getPort: _getPort,
     sendToAll: _sendToAll,
-    isRelayableAction: _isRelayableAction
+    isRelayableAction: _isRelayableAction,
+    getRelayableDetail: _getRelayableDetail
 };

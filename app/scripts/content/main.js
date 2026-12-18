@@ -108,10 +108,11 @@
      */
     document.addEventListener('ui5-communication-with-content-script', function sendEvent(detectEvent) {
         // Only relay allowlisted actions; this CustomEvent can carry any action.
-        if (!detectEvent.detail || !utils.isRelayableAction(detectEvent.detail.action)) {
+        var detail = utils.getRelayableDetail(detectEvent);
+        if (!detail) {
             return;
         }
         // Send the received event detail object to background page
-        port.postMessage(detectEvent.detail);
+        port.postMessage(detail);
     }, false);
 }());
