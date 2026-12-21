@@ -476,4 +476,26 @@ describe('Helpers for DataView', function () {
             expect(DVHelper.formatHTMLString(malicious)).to.contain('&lt;img');
         });
     });
+
+    describe('#wrapInCheckBox', function () {
+        it('should escape the property name in the label for attribute so a key containing a quote cannot break out of the attribute', function () {
+            var html = DVHelper.wrapInCheckBox(true, {
+                contentEditable: true,
+                'data-control-id': 'myButton',
+                'data-property-name': 'evil"onmouseover="alert(1)'
+            });
+            expect(html).to.not.contain('"onmouseover=');
+            expect(html).to.contain('&quot;');
+        });
+
+        it('should wire the label for attribute to the input id so normal property names still work', function () {
+            var html = DVHelper.wrapInCheckBox(true, {
+                contentEditable: true,
+                'data-control-id': 'myButton',
+                'data-property-name': 'enabled'
+            });
+            expect(html).to.contain('id="enabled"');
+            expect(html).to.contain('for="enabled"');
+        });
+    });
 });
