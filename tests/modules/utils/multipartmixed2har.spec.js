@@ -110,6 +110,9 @@ describe('multipartmixed2har', function () {
             );
 
             return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
+                // changesetDepth measures from children[0].request, which is already one
+                // level inside the top-level changeset node — hence +1 to reach the same
+                // effective depth that MAX_NESTING_DEPTH counts from the outer entry.
                 (1 + changesetDepth(childEntries[0].children[0].request)).should.equal(multipartmixed2har.MAX_NESTING_DEPTH);
             });
         });

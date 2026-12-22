@@ -4,6 +4,7 @@
  */
 const unpopularLines = (line) => !(line.includes('application/http') || line === '' || line.includes('Content-Transfer-Encoding'));
 
+/** Maximum nesting depth for recursive multipart expansion; prevents stack overflow on crafted payloads. */
 const MAX_NESTING_DEPTH = 5;
 
 /**
@@ -171,7 +172,7 @@ const removeEmptyLinesFilter = (x) => {
  * @returns {Array}
  */
 const parseBlock = (requestsRaw, responseRaw) => {
-    let responses = responseRaw.map(part => createResponse(part));
+    let responses = responseRaw.map(createResponse);
     /**
      * Maps raw requests.
      * @param {Object} reqPart
@@ -239,6 +240,7 @@ const getContent = entry =>
     }));
 
 exports.getContent = getContent;
+/** Exported for tests that need to verify the cap is applied at the right level. */
 exports.MAX_NESTING_DEPTH = MAX_NESTING_DEPTH;
 /* jshint ignore:end */
 
