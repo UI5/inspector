@@ -101,6 +101,14 @@
          * @param {Object} message
          */
         'do-script-injection': function (message) {
+            // Validate that the caller requested exactly the content script path.
+            // The path is hardcoded in executeScript below regardless; this guard
+            // rejects the message early if any other file is requested, so the
+            // handler cannot be weaponised to inject an arbitrary extension file.
+            // message.file is intentionally not forwarded to executeScript.
+            if (message.file !== '/scripts/content/main.js') {
+                return;
+            }
             const frameId = message.frameId;
             // Target the tab the DevTools panel is inspecting (message.tabId ===
             // inspectedWindow.tabId, set by the panel), not whichever tab is
@@ -117,7 +125,7 @@
                 }
                 chrome.scripting.executeScript({
                     target,
-                    files: [message.file]
+                    files: ['/scripts/content/main.js']
                 });
             });
         },

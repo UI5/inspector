@@ -278,13 +278,13 @@ describe('background/main.js — privileged action sender validation', function 
     });
 
     it('should NOT run script injection for a forged do-script-injection from a page/content origin', function () {
-        sendMessageFrom('do-script-injection', { tab: { id: 1 }, id: 'test-extension-id', file: '/x.js' });
+        sendMessageFrom('do-script-injection', { tab: { id: 1 }, id: 'test-extension-id' }, { file: '/scripts/content/main.js' });
 
         window.chrome.scripting.executeScript.callCount.should.equal(0);
     });
 
     it('should run script injection for a legitimate do-script-injection from the extension (panel/popup) origin', function () {
-        sendMessageFrom('do-script-injection', { id: 'test-extension-id', file: '/x.js' });
+        sendMessageFrom('do-script-injection', { id: 'test-extension-id' }, { file: '/scripts/content/main.js' });
 
         return tick().then(function () {
             window.chrome.scripting.executeScript.callCount.should.be.above(0);
@@ -294,7 +294,7 @@ describe('background/main.js — privileged action sender validation', function 
     it('should inject into the inspected tab (message.tabId), not the active tab', function () {
         sendMessageFrom('do-script-injection',
             { id: 'test-extension-id' },
-            { tabId: 202, file: '/x.js' });
+            { tabId: 202, file: '/scripts/content/main.js' });
 
         return tick().then(function () {
             window.chrome.scripting.executeScript.callCount.should.be.above(0);
@@ -306,12 +306,22 @@ describe('background/main.js — privileged action sender validation', function 
     it('should fall back to the active tab when no tabId is supplied', function () {
         sendMessageFrom('do-script-injection',
             { id: 'test-extension-id' },
-            { file: '/x.js' });
+            { file: '/scripts/content/main.js' });
 
         return tick().then(function () {
             window.chrome.scripting.executeScript.callCount.should.be.above(0);
             var arg = window.chrome.scripting.executeScript.firstCall.args[0];
             arg.target.tabId.should.equal(1);
+        });
+    });
+
+    it('should not inject a file other than the content script', function () {
+        sendMessageFrom('do-script-injection',
+            { id: 'test-extension-id' },
+            { tabId: 202, file: '/scripts/other.js' });
+
+        return tick().then(function () {
+            window.chrome.scripting.executeScript.callCount.should.equal(0);
         });
     });
 });
