@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.2](https://github.com/UI5/inspector/compare/v1.11.1...v1.11.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **security:** escape property name in checkbox label for attribute ([#424](https://github.com/UI5/inspector/issues/424)) ([84bdad1](https://github.com/UI5/inspector/commit/84bdad1b85bd42cd5417d16870ad48fadc7c047a))
+
 ## [1.11.1](https://github.com/UI5/inspector/compare/v1.11.0...v1.11.1) (2026-12-09)
 
 
