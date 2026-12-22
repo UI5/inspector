@@ -5,6 +5,31 @@
 const unpopularLines = (line) => !(line.includes('application/http') || line === '' || line.includes('Content-Transfer-Encoding'));
 
 /**
+ * Parses a sap-messages header value. Returns the raw string if it is not valid JSON.
+ * @param {string} value
+ * @returns {Object|Array|string} Parsed JSON when valid, raw string otherwise. Returns ''
+ *   when value is missing (header line with no colon-separated value).
+ */
+const parseSapMessages = (value) => {
+    if (typeof value !== 'string') {
+        // value is undefined when the header line had no colon (e.g. "sap-messages\n").
+        // Propagating undefined would crash any caller that expects a string; return '' instead.
+        return '';
+    }
+    value = value.trim();
+
+    // Expecting object or array, otherwise use as string
+    if (value.startsWith('{') || value.startsWith('[')) {
+        try {
+            return JSON.parse(value);
+        } catch (e) {
+            return value;
+        }
+    }
+    return value;
+};
+
+/**
  * Creates response.
  * @param {Object} resPart
  */
@@ -43,12 +68,7 @@ const createResponse = (resPart) => {
             } else if (line) {
                 let [name, value] = line.split(/:(.+)/);
                 if (name.toLowerCase() === 'sap-messages') {
-                    value = value.trim(' ');
-
-                    // Expecting object or array, otherwise use as string
-                    if (value.startsWith('{') || value.startsWith('[')) {
-                        value = JSON.parse(value);
-                    }
+                    value = parseSapMessages(value);
                 }
                 res.headers[name] = value;
             }
@@ -97,12 +117,7 @@ const createRequest = (reqPart) => {
             } else if (line) {
                 let [name, value] = line.split(/:(.+)/);
                 if (name.toLowerCase() === 'sap-messages') {
-                    value = value.trim(' ');
-
-                    // Expecting object or array, otherwise use as string
-                    if (value.startsWith('{') || value.startsWith('[')) {
-                        value = JSON.parse(value);
-                    }
+                    value = parseSapMessages(value);
                 }
                 request.headers[name] = value;
             }
