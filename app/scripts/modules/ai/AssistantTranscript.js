@@ -299,12 +299,28 @@ AssistantTranscript.prototype._extractInlineCode = function (text, placeholders)
     });
 };
 
+// Matches the placeholder tokens written by _extractCodeBlocks / _extractInlineCode.
+// Keep in sync with the generation sites above if the token format ever changes.
+const PLACEHOLDER_RE = /___(INLINECODE|CODEBLOCK)_\d+___/;
+
 AssistantTranscript.prototype._applyMarkdownFormatting = function (text) {
     return text
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
         .replace(/\b__([^_]+)__\b/g, '<strong>$1</strong>')
         .replace(/(?<!\*)\*(?!\*)([^*<>]+)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
-        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (match, label, url) {
+            // A code placeholder in the URL means the markdown was written around a
+            // code span; return the label only (same treatment as non-https schemes)
+            // rather than the raw markdown, so the placeholder token never leaks out.
+            if (PLACEHOLDER_RE.test(url)) {
+                return label;
+            }
+            if (!/^https?:\/\//i.test(url)) {
+                return label;
+            }
+            const href = url.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+        });
 };
 
 AssistantTranscript.prototype._restoreInlineCode = function (text, inlineCode) {
