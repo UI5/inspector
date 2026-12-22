@@ -4,6 +4,9 @@
  */
 const unpopularLines = (line) => !(line.includes('application/http') || line === '' || line.includes('Content-Transfer-Encoding'));
 
+/** Maximum nesting depth for recursive multipart expansion; prevents stack overflow on crafted payloads. */
+const MAX_NESTING_DEPTH = 5;
+
 /**
  * Parses a sap-messages header value. Returns the raw string if it is not valid JSON.
  * @param {string} value
@@ -32,16 +35,17 @@ const parseSapMessages = (value) => {
 /**
  * Creates response.
  * @param {Object} resPart
+ * @param {number} [depth]
  */
-const createResponse = (resPart) => {
-    if (resPart.includes('boundary=')) {
+const createResponse = (resPart, depth = 0) => {
+    if (resPart.includes('boundary=') && depth < MAX_NESTING_DEPTH) {
         const sBoundary = resPart.match(/boundary=(.*)/)[1];
         const res = {
                 changeset: sBoundary,
                 children: resPart.split( '--' + sBoundary)
                     // jscs:disable
                     .filter(line => !line.startsWith('--') && !line.includes(sBoundary))
-                    .map(createResponse)
+                    .map(part => createResponse(part, depth + 1))
                     // jscs:enable
             };
 
@@ -81,16 +85,17 @@ const createResponse = (resPart) => {
 /**
  * Creates request.
  * @param {Object} reqPart
+ * @param {number} [depth]
  */
-const createRequest = (reqPart) => {
-    if (reqPart.includes('boundary=changeset')) {
+const createRequest = (reqPart, depth = 0) => {
+    if (reqPart.includes('boundary=changeset') && depth < MAX_NESTING_DEPTH) {
         const sBoundary = reqPart.match(/boundary=(.*)/)[1];
         const request = {
                 changeset: sBoundary,
                 children: reqPart.split( '--' + sBoundary)
                     // jscs:disable
                     .filter(line => !line.startsWith('--') && !line.includes(sBoundary))
-                    .map(createRequest)
+                    .map(part => createRequest(part, depth + 1))
                     // jscs:enable
             };
 
@@ -239,6 +244,8 @@ const getContent = entry =>
     }));
 
 exports.getContent = getContent;
+/** Exported for tests that need to verify the cap is applied at the right level. */
+exports.MAX_NESTING_DEPTH = MAX_NESTING_DEPTH;
 /* jshint ignore:end */
 
 /* jshint ignore:start */
