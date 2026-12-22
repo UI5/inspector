@@ -28,10 +28,22 @@
 
     /**
      *  Listens for messages from the injected script.
+     *
+     * Note: the guard pattern here (read detail once, check action, forward the
+     * cached reference) mirrors utils.getRelayableDetail used in main.js and
+     * webcMain.js for the general relay channel. It is not shared because this
+     * script has its own narrow allowlist (on-ui5-detected / on-ui5-not-detected)
+     * that is separate from the PAGE_RELAY_ACTIONS list in utils.js.
+     * See detectWebComponents.js for the equivalent guard on the webc channel.
      */
     document.addEventListener('detect-ui5-content', function sendEvent(detectEvent) {
+        var detail = detectEvent.detail;
+        var action = detail && detail.action;
+        if (action !== 'on-ui5-detected' && action !== 'on-ui5-not-detected') {
+            return;
+        }
         // Send the received event detail object to background page
-        port.postMessage(detectEvent.detail);
+        port.postMessage(detail);
 
     }, false);
 }());
