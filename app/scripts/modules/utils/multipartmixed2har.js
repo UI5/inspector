@@ -7,10 +7,14 @@ const unpopularLines = (line) => !(line.includes('application/http') || line ===
 /**
  * Parses a sap-messages header value. Returns the raw string if it is not valid JSON.
  * @param {string} value
+ * @returns {Object|Array|string} Parsed JSON when valid, raw string otherwise. Returns ''
+ *   when value is missing (header line with no colon-separated value).
  */
 const parseSapMessages = (value) => {
     if (typeof value !== 'string') {
-        return value;
+        // value is undefined when the header line had no colon (e.g. "sap-messages\n").
+        // Propagating undefined would crash any caller that expects a string; return '' instead.
+        return '';
     }
     value = value.trim();
 

@@ -50,7 +50,10 @@ describe('multipartmixed2har', function () {
             );
 
             return multipartmixed2har.extractMultipartEntry(entry).then(function (childEntries) {
+                // Status must still parse (no crash) and the value must be a safe string,
+                // not undefined — a downstream caller could call .trim() on it.
                 childEntries[0].response.status.should.equal(200);
+                childEntries[0].response.headers['sap-messages'].should.equal('');
             });
         });
 
