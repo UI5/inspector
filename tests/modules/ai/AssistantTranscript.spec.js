@@ -131,8 +131,12 @@ describe('AssistantTranscript', function () {
 
             handle.finalize('See [docs](https://x.test/`" onmouseover="x`) and [more](https://x.test/\n```\n{"a":1}\n```\n)');
 
+            // No anchor should be rendered (placeholder in URL), but the label text must appear
+            // so the user still sees the link description rather than raw markdown.
             (container.querySelector('a') === null).should.equal(true);
             (container.querySelector('[onmouseover]') === null).should.equal(true);
+            container.textContent.should.contain('docs');
+            container.textContent.should.contain('more');
         });
 
         it('should render a JSON viewer for a fenced ```json block in the final assistant content, so the developer gets the expand/collapse tree, not a raw blob', function () {

@@ -299,15 +299,21 @@ AssistantTranscript.prototype._extractInlineCode = function (text, placeholders)
     });
 };
 
+// Matches the placeholder tokens written by _extractCodeBlocks / _extractInlineCode.
+// Keep in sync with the generation sites above if the token format ever changes.
+const PLACEHOLDER_RE = /___(INLINECODE|CODEBLOCK)_\d+___/;
+
 AssistantTranscript.prototype._applyMarkdownFormatting = function (text) {
     return text
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
         .replace(/\b__([^_]+)__\b/g, '<strong>$1</strong>')
         .replace(/(?<!\*)\*(?!\*)([^*<>]+)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
         .replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (match, label, url) {
-            // Code placeholders are restored as HTML later, which would break out of the href attribute.
-            if (/___(INLINECODE|CODEBLOCK)_\d+___/.test(url)) {
-                return match;
+            // A code placeholder in the URL means the markdown was written around a
+            // code span; return the label only (same treatment as non-https schemes)
+            // rather than the raw markdown, so the placeholder token never leaks out.
+            if (PLACEHOLDER_RE.test(url)) {
+                return label;
             }
             if (!/^https?:\/\//i.test(url)) {
                 return label;
